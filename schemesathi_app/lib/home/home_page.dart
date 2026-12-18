@@ -1,9 +1,11 @@
 import '../schemes/guidance.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 
 import '../auth/auth.dart';
 import '../citizen_form/app_preferences.dart';
+import '../citizen_form/app_strings.dart';
 import '../citizen_form/form_service.dart';
 import '../profile/profile_page.dart';
 import '../schemes/scheme_model.dart';
@@ -32,8 +34,10 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   String _userState = AppPreferences.instance.currentState;
   String? _schemesInitialSearchQuery; // For unified search bar
 
-  // Search controller for top bar
+  // Search controller & Hero Carousel
   final TextEditingController _topSearchController = TextEditingController();
+  final PageController _heroPageController = PageController();
+  int _heroPageIndex = 0;
 
   // Personalized Eligibility & Recommendations state
   List<SchemeItem> _recommendedSchemes = [];
@@ -41,11 +45,17 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   bool _recommendationsFailed = false;
   int _eligibleCount = 0;
   int _profileCompletionPct = 0;
-  List<String> _categories=[];
+  String? _profileFullName;
+  List<String> _missingCoreFields = [];
+  Set<String> _savedSchemeKeys = {};
+  List<String> _categories = [];
+  bool _isLoadingCategories = true;
+  bool _categoriesFailed = false;
 
   // Upcoming Milestones state
   List<Map<String, dynamic>> _upcomingMilestones = [];
   bool _isLoadingMilestones = false;
+  bool _milestonesFailed = false;
 
   // Latest Schemes state
   List<SchemeItem> _latestSchemes = [];
@@ -54,14 +64,19 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   // Notifications state
   List<Map<String, dynamic>> _notifications = [];
   bool _isLoadingNotifications = false;
+  bool _notificationsFailed = false;
   int _unreadNotificationsCount = 0;
   String _notificationsFilter = 'All'; // 'All', 'Action Needed', 'New Schemes'
+
+  int _recsSeq = 0;
+  int _milestonesSeq = 0;
+  int _notificationsSeq = 0;
+  int _latestSeq = 0;
 
   @override
   void initState() {
     super.initState();
-    SchemeService.instance.categories().then((items){if(mounted)setState(()=>_categories=items);}).catchError((_){});
-
+    _loadCategories();
     AppPreferences.instance.addListener(_onPreferencesChanged);
     _resolveUserState();
     _loadPersonalizedEligibility();
@@ -74,6 +89,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   void dispose() {
     AppPreferences.instance.removeListener(_onPreferencesChanged);
     _topSearchController.dispose();
+    _heroPageController.dispose();
     super.dispose();
   }
 
@@ -93,8 +109,38 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     }
   }
 
+  Future<void> _loadCategories() async {
+    if (mounted) {
+      setState(() {
+        _isLoadingCategories = true;
+        _categoriesFailed = false;
+      });
+    }
+    try {
+      final items = await SchemeService.instance.categories();
+      if (!mounted) return;
+      setState(() {
+        _categories = items;
+        _isLoadingCategories = false;
+        _categoriesFailed = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingCategories = false;
+        _categoriesFailed = true;
+      });
+    }
+  }
+
   Future<void> _loadNotifications() async {
-    if (mounted) setState(() => _isLoadingNotifications = true);
+    final seq = ++_notificationsSeq;
+    if (mounted) {
+      setState(() {
+        _isLoadingNotifications = true;
+        _notificationsFailed = false;
+      });
+    }
     try {
       final auth = ClerkAuthService.instance;
       final res = await SchemeService.instance.fetchNotifications(
@@ -102,30 +148,37 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
         clerkUserId: auth.clerkUserId,
         state: _userState,
       );
-      if (mounted) {
+      if (mounted && seq == _notificationsSeq) {
         final list = (res['notifications'] as List?)?.cast<Map<String, dynamic>>() ?? [];
         final unread = (res['unread_count'] as int?) ?? list.length;
         setState(() {
           _notifications = list;
           _unreadNotificationsCount = unread;
           _isLoadingNotifications = false;
+          _notificationsFailed = false;
         });
         return;
       }
     } catch (e) {
       debugPrint('[HomePage] Error loading notifications: $e');
     }
-    if (mounted) setState(() => _isLoadingNotifications = false);
+    if (mounted && seq == _notificationsSeq) {
+      setState(() {
+        _isLoadingNotifications = false;
+        _notificationsFailed = true;
+      });
+    }
   }
 
   Future<void> _loadLatestSchemes() async {
+    final seq = ++_latestSeq;
     if (mounted) setState(() => _isLoadingLatestSchemes = true);
     try {
       final list = await SchemeService.instance.fetchLatestSchemes(
         state: _userState,
         limit: 8,
       );
-      if (mounted) {
+      if (mounted && seq == _latestSeq) {
         setState(() {
           _latestSchemes = list;
           _isLoadingLatestSchemes = false;
@@ -135,7 +188,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     } catch (e) {
       debugPrint('[HomePage] Error loading latest schemes: $e');
     }
-    if (mounted) setState(() => _isLoadingLatestSchemes = false);
+    if (mounted && seq == _latestSeq) {
+      setState(() => _isLoadingLatestSchemes = false);
+    }
   }
 
   Future<void> _resolveUserState() async {
@@ -156,6 +211,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   }
 
   Future<void> _loadPersonalizedEligibility() async {
+    final seq = ++_recsSeq;
     if (mounted) setState(() => _isLoadingRecommendations = true);
     final auth = ClerkAuthService.instance;
     final email = auth.userEmail;
@@ -169,11 +225,23 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
           clerkUserId: uid,
           email: email,
         );
-        if (profile != null && profile['profile_completion_percentage'] != null) {
+        if (profile != null && mounted && seq == _recsSeq) {
           final pct = profile['profile_completion_percentage'];
-          if (pct is num && mounted) {
-            setState(() => _profileCompletionPct = pct.toInt());
-          }
+          final fullName = profile['full_name']?.toString().trim();
+          final rawMissing = profile['missing_core_fields'];
+          final rawSaved = profile['saved_schemes'];
+          setState(() {
+            if (fullName != null && fullName.isNotEmpty) {
+              _profileFullName = fullName;
+            }
+            if (pct is num) _profileCompletionPct = pct.toInt();
+            _missingCoreFields = rawMissing is List
+                ? rawMissing.map((e) => e.toString()).toList()
+                : [];
+            _savedSchemeKeys = rawSaved is List
+                ? rawSaved.map((e) => e.toString()).toSet()
+                : {};
+          });
         }
       }
 
@@ -191,9 +259,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       final appClosed = recsMap['application_closed'] ?? [];
 
       final combined = [...eligible, ...needsMore, ...appClosed];
-      if (mounted) {
+      if (mounted && seq == _recsSeq) {
         setState(() {
-          _recommendationsFailed=recsMap.isEmpty;
+          _recommendationsFailed = recsMap.isEmpty;
           _recommendedSchemes = combined;
           _eligibleCount = eligible.length;
           _isLoadingRecommendations = false;
@@ -201,9 +269,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       }
     } catch (e) {
       debugPrint('[HomePage] Error loading personalized eligibility: $e');
-      if (mounted) {
+      if (mounted && seq == _recsSeq) {
         setState(() {
-          _recommendationsFailed=true;
+          _recommendationsFailed = true;
           _recommendedSchemes = [];
           _eligibleCount = 0;
           _isLoadingRecommendations = false;
@@ -213,9 +281,28 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   }
 
   Future<void> _loadUpcomingMilestones() async {
-    if(mounted)setState(()=>_isLoadingMilestones=true);
-    final items=await SchemeService.instance.fetchUpcomingMilestones();
-    if(mounted)setState((){_upcomingMilestones=items;_isLoadingMilestones=false;});
+    final seq = ++_milestonesSeq;
+    if (mounted) {
+      setState(() {
+        _isLoadingMilestones = true;
+        _milestonesFailed = false;
+      });
+    }
+    try {
+      final items = await SchemeService.instance.fetchUpcomingMilestones();
+      if (!mounted || seq != _milestonesSeq) return;
+      setState(() {
+        _upcomingMilestones = items;
+        _isLoadingMilestones = false;
+        _milestonesFailed = false;
+      });
+    } catch (_) {
+      if (!mounted || seq != _milestonesSeq) return;
+      setState(() {
+        _isLoadingMilestones = false;
+        _milestonesFailed = true;
+      });
+    }
   }
 
   Future<void> _guide(String section,{String? key}) async {
@@ -228,10 +315,61 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
 
   void _navigateToEligibleSchemes()=>_guide('check');
 
+  Future<void> _toggleSavedScheme(SchemeItem scheme) async {
+    final key = scheme.id;
+    if (key.isEmpty) return;
+    final wasSaved = _savedSchemeKeys.contains(key);
+    final updated = Set<String>.from(_savedSchemeKeys);
+    if (wasSaved) {
+      updated.remove(key);
+    } else {
+      updated.add(key);
+    }
+    setState(() => _savedSchemeKeys = updated);
+    final res = await FormService.instance.updateProfile({
+      'saved_schemes': updated.toList(),
+    });
+    if (!mounted) return;
+    if (res == null) {
+      // Revert optimistic toggle if backend save failed.
+      setState(() {
+        if (wasSaved) {
+          _savedSchemeKeys.add(key);
+        } else {
+          _savedSchemeKeys.remove(key);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update saved schemes. Please retry.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          wasSaved
+              ? 'Removed "${scheme.title}" from saved'
+              : 'Saved "${scheme.title}"',
+        ),
+        backgroundColor: _dark,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   void _openCategory(String category) {
     setState(() {
-      _selectedCategoryFilter = category;
-      _schemesInitialFilterIndex = null;
+      if (category.trim().toLowerCase() == 'eligible') {
+        _selectedCategoryFilter = null;
+        _schemesInitialFilterIndex = 1;
+      } else {
+        _selectedCategoryFilter = category;
+        _schemesInitialFilterIndex = null;
+      }
       _selectedTab = 1;
     });
   }
@@ -325,72 +463,80 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    Widget bodyContent;
+    if (_selectedTab == 1) {
+      bodyContent = SchemesContentView(
+        key: ValueKey('schemes_${_userState}_${_selectedCategoryFilter}_$_schemesInitialFilterIndex${_schemesInitialSearchQuery ?? ''}'),
+        onBack: () => setState(() {
+          _selectedCategoryFilter = null;
+          _schemesInitialFilterIndex = null;
+          _schemesInitialSearchQuery = null;
+          _topSearchController.clear();
+          _selectedTab = 0;
+        }),
+        initialCategory: _selectedCategoryFilter,
+        initialState: _userState,
+        initialFilterIndex: _schemesInitialFilterIndex,
+        initialSearchQuery: _schemesInitialSearchQuery,
+      );
+    } else if (_selectedTab == 3) {
+      bodyContent = _buildNotificationsTabView();
+    } else if (_selectedTab == 4) {
+      bodyContent = SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: ProfileContentView(
+          userName: widget.userName,
+          onOpenReminders: () => _guide('reminders'),
+          onOpenMySchemes: _navigateToEligibleSchemes,
+          onStateChanged: (newState) {
+            setState(() => _userState = newState);
+            _loadPersonalizedEligibility();
+            _loadLatestSchemes();
+            _loadNotifications();
+          },
+          onLanguageChanged: (newLang) {
+            setState(() => _selectedLanguage = newLang);
+          },
+        ),
+      );
+    } else {
+      bodyContent = SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeroBanner(),
+            const SizedBox(height: 12),
+            _buildProfileCompletion(),
+            const SizedBox(height: 16),
+            _buildExploreCategories(),
+            const SizedBox(height: 16),
+            _buildRecommendedSection(),
+            const SizedBox(height: 16),
+            _buildUpcomingSection(),
+            const SizedBox(height: 16),
+            _buildQuickActions(),
+            const SizedBox(height: 16),
+            _buildLatestSchemes(),
+            const SizedBox(height: 80),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBar(),
-            Expanded(
-              child: _selectedTab == 1
-                  ? SchemesContentView(
-                      key: ValueKey('schemes_${_userState}_${_selectedCategoryFilter}_$_schemesInitialFilterIndex${_schemesInitialSearchQuery ?? ''}'),
-                      onBack: () => setState(() {
-                        _selectedCategoryFilter = null;
-                        _schemesInitialFilterIndex = null;
-                        _schemesInitialSearchQuery = null;
-                        _topSearchController.clear();
-                        _selectedTab = 0;
-                      }),
-                      initialCategory: _selectedCategoryFilter,
-                      initialState: _userState,
-                      initialFilterIndex: _schemesInitialFilterIndex,
-                      initialSearchQuery: _schemesInitialSearchQuery,
-                    )
-                  : _selectedTab == 3
-                      ? _buildNotificationsTabView()
-                      : _selectedTab == 4
-                          ? SingleChildScrollView(
-                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                              child: ProfileContentView(
-                                userName: widget.userName,
-                                onOpenReminders: _showAllMilestonesSheet,
-                                onOpenMySchemes: _navigateToEligibleSchemes,
-                                onStateChanged: (newState) {
-                                  setState(() => _userState = newState);
-                                  _loadPersonalizedEligibility();
-                                  _loadLatestSchemes();
-                                  _loadNotifications();
-                                },
-                                onLanguageChanged: (newLang) {
-                                  setState(() => _selectedLanguage = newLang);
-                                },
-                              ),
-                            )
-                          : SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildHeroBanner(),
-                              const SizedBox(height: 12),
-                              _buildProfileCompletion(),
-                              const SizedBox(height: 16),
-                              _buildExploreCategories(),
-                              const SizedBox(height: 16),
-                              _buildRecommendedSection(),
-                              const SizedBox(height: 16),
-                              _buildUpcomingSection(),
-                              const SizedBox(height: 16),
-                              _buildQuickActions(),
-                              const SizedBox(height: 16),
-                              _buildLatestSchemes(),
-                              const SizedBox(height: 80),
-                            ],
-                          ),
-                        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Column(
+              children: [
+                _buildTopBar(),
+                Expanded(child: bodyContent),
+              ],
             ),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: _buildBottomNav(),
@@ -399,7 +545,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
 
   // ── Top Bar ──────────────────────────────────────────────────────────────
   Widget _buildTopBar() {
-    final name = widget.userName ?? 'Citizen';
+    final name = _profileFullName ?? widget.userName ?? 'Citizen';
     return Container(
       color: _bg,
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
@@ -454,9 +600,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                           const Text('👋', style: TextStyle(fontSize: 15)),
                         ],
                       ),
-                      const Text(
-                        "Let's build a better tomorrow",
-                        style: TextStyle(
+                      Text(
+                        AppStrings.tr('hero_tagline'),
+                        style: const TextStyle(
                           fontSize: 11.5, color: _muted,
                           fontWeight: FontWeight.w500, fontFamily: 'Plus Jakarta Sans',
                         ),
@@ -519,11 +665,11 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                   child: TextField(
                     controller: _topSearchController,
                     style: const TextStyle(fontSize: 13, fontFamily: 'Plus Jakarta Sans'),
-                    decoration: const InputDecoration(
-                      hintText: 'Search schemes, documents...',
-                      hintStyle: TextStyle(fontSize: 13, color: _muted),
+                    decoration: InputDecoration(
+                      hintText: AppStrings.tr('search_hint'),
+                      hintStyle: const TextStyle(fontSize: 13, color: _muted),
                       border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
                     ),
                     onSubmitted: (query) {
                       if (query.trim().isNotEmpty) {
@@ -548,9 +694,12 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                         constraints: const BoxConstraints(),
                       );
                     }
-                    return const Padding(
-                      padding: EdgeInsets.only(right: 12),
-                      child: Icon(Icons.mic_none_rounded, size: 18, color: _muted),
+                    return IconButton(
+                      tooltip: 'Quick search suggestions',
+                      icon: const Icon(Icons.mic_none_rounded, size: 18, color: _muted),
+                      onPressed: _showQuickSearchSuggestions,
+                      padding: const EdgeInsets.only(right: 8),
+                      constraints: const BoxConstraints(),
                     );
                   },
                 ),
@@ -633,6 +782,44 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
 
   // ── Hero Banner ───────────────────────────────────────────────────────────
   Widget _buildHeroBanner() {
+    final slides = [
+      (
+        title: AppStrings.tr('hero_title_1'),
+        subtitle: AppStrings.tr('hero_sub_1'),
+        cta: _eligibleCount > 0
+            ? '${AppStrings.tr('check_my_eligibility')} ($_eligibleCount)'
+            : AppStrings.tr('check_my_eligibility'),
+        onPressed: _navigateToEligibleSchemes,
+        icon: Icons.verified_user_rounded,
+      ),
+      (
+        title: 'Prepare Your Documents\nBefore Applying',
+        subtitle:
+            'Review required certificates and mark what you already have ready for faster verification.',
+        cta: AppStrings.tr('open_doc_checklist'),
+        onPressed: () => _guide('documents'),
+        icon: Icons.folder_copy_rounded,
+      ),
+      (
+        title: 'Bookmark & Compare\nYour Shortlisted Schemes',
+        subtitle:
+            'Keep track of saved schemes, personal application status, and cited official sources.',
+        cta: _savedSchemeKeys.isNotEmpty
+            ? '${AppStrings.tr('saved')} (${_savedSchemeKeys.length})'
+            : AppStrings.tr('view_saved_schemes'),
+        onPressed: () => _guide('saved'),
+        icon: Icons.bookmark_rounded,
+      ),
+      (
+        title: 'Stay Ahead of Deadlines\n& Renewal Dates',
+        subtitle:
+            'Manage custom reminders and monitor upcoming application windows for your profile.',
+        cta: AppStrings.tr('manage_reminders'),
+        onPressed: () => _guide('reminders'),
+        icon: Icons.event_available_rounded,
+      ),
+    ];
+
     return Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -660,80 +847,126 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Expanded(
-                      child: Column(
+                SizedBox(
+                  height: 176,
+                  child: PageView.builder(
+                    controller: _heroPageController,
+                    itemCount: slides.length,
+                    onPageChanged: (index) => setState(() => _heroPageIndex = index),
+                    itemBuilder: (context, index) {
+                      final slide = slides[index];
+                      return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Government Schemes\nMade Simple for Everyone',
-                            style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A), height: 1.3,
-                              fontFamily: 'Plus Jakarta Sans',
-                            ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      slide.title,
+                                      style: const TextStyle(
+                                        fontSize: 17, fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A), height: 1.3,
+                                        fontFamily: 'Plus Jakarta Sans',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      slide.subtitle,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5, color: Color(0xFF475569),
+                                        height: 1.45, fontFamily: 'Plus Jakarta Sans',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              index == 0
+                                  ? CustomPaint(
+                                      size: const Size(80, 64),
+                                      painter: _ParliamentPainter(),
+                                    )
+                                  : Container(
+                                      width: 68,
+                                      height: 64,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.78),
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: const Color(0xFFFDE68A),
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        slide.icon,
+                                        color: const Color(0xFFD97706),
+                                        size: 32,
+                                      ),
+                                    ),
+                            ],
                           ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Find schemes, check eligibility, know required documents and get official links — all in one place.',
-                            style: TextStyle(
-                              fontSize: 11.5, color: Color(0xFF475569),
-                              height: 1.5, fontFamily: 'Plus Jakarta Sans',
+                          ElevatedButton.icon(
+                            onPressed: slide.onPressed,
+                            icon: const Text('', style: TextStyle(fontSize: 0)),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  slide.cta,
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(Icons.arrow_forward_rounded, size: 14),
+                              ],
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _dark, foregroundColor: Colors.white,
+                              elevation: 4,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                    // Parliament SVG placeholder
-                    const SizedBox(width: 12),
-                    CustomPaint(
-                      size: const Size(80, 64),
-                      painter: _ParliamentPainter(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: _navigateToEligibleSchemes,
-                  icon: const Text('', style: TextStyle(fontSize: 0)),
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _eligibleCount > 0
-                            ? 'Likely eligible · $_eligibleCount'
-                            : label('check'),
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.arrow_forward_rounded, size: 14),
-                    ],
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _dark, foregroundColor: Colors.white,
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      );
+                    },
                   ),
                 ),
-                const SizedBox(height: 14),
-                // Dots
+                const SizedBox(height: 10),
+                // Clickable interactive dots
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(4, (i) => Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    width: i == 0 ? 8 : 6, height: i == 0 ? 8 : 6,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: i == 0 ? _dark : const Color(0xFFCBD5E1),
-                    ),
-                  )),
+                  children: List.generate(slides.length, (i) {
+                    final active = i == _heroPageIndex;
+                    return GestureDetector(
+                      onTap: () {
+                        _heroPageController.animateToPage(
+                          i,
+                          duration: const Duration(milliseconds: 280),
+                          curve: Curves.easeOut,
+                        );
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: active ? 16 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(99),
+                          color: active ? _dark : const Color(0xFFCBD5E1),
+                        ),
+                      ),
+                    );
+                  }),
                 ),
               ],
             ),
@@ -747,8 +980,16 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   Widget _buildProfileCompletion() {
     final pct = _profileCompletionPct.clamp(0, 100);
     return GestureDetector(
-      onTap: () {
-        Navigator.of(context).pushNamed('/form', arguments: ClerkAuthService.instance.userEmail);
+      onTap: () async {
+        await Navigator.of(context).pushNamed(
+          '/form',
+          arguments: ClerkAuthService.instance.userEmail,
+        );
+        if (!mounted) return;
+        _resolveUserState();
+        _loadPersonalizedEligibility();
+        _loadUpcomingMilestones();
+        _loadNotifications();
       },
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -780,8 +1021,13 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Complete Your Profile',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _dark, fontFamily: 'Plus Jakarta Sans')),
+                      Flexible(
+                        child: Text(
+                          AppStrings.tr('complete_profile'),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _dark, fontFamily: 'Plus Jakarta Sans'),
+                        ),
+                      ),
                       Text('$pct%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _emerald)),
                     ],
                   ),
@@ -795,8 +1041,13 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text('Get more accurate scheme recommendations',
-                    style: TextStyle(fontSize: 10.5, color: _muted, fontFamily: 'Plus Jakarta Sans'),
+                  Text(
+                    _missingCoreFields.isNotEmpty
+                        ? 'Missing: ${_missingCoreFields.take(3).map((f) => f.replaceAll('_', ' ')).join(', ')}'
+                        : (pct >= 100
+                            ? 'All core eligibility fields ready'
+                            : 'Get more accurate scheme recommendations'),
+                    style: const TextStyle(fontSize: 10.5, color: _muted, fontFamily: 'Plus Jakarta Sans'),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
@@ -810,20 +1061,163 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     );
   }
 
+  static const Map<String, ({String label, IconData icon, Color bg, Color fg})>
+  _categoryVisuals = {
+    'agriculture, rural & environment': (
+      label: 'Agriculture\n& Farmers',
+      icon: Icons.eco_rounded,
+      bg: Color(0xFFD1FAE5),
+      fg: Color(0xFF059669),
+    ),
+    'education & learning': (
+      label: 'Students &\nEducation',
+      icon: Icons.school_rounded,
+      bg: Color(0xFFE0F2FE),
+      fg: Color(0xFF0284C7),
+    ),
+    'women and child': (
+      label: 'Women &\nChild Welfare',
+      icon: Icons.diversity_1_rounded,
+      bg: Color(0xFFFCE7F3),
+      fg: Color(0xFFDB2777),
+    ),
+    'social welfare & empowerment': (
+      label: 'Senior\nCitizens',
+      icon: Icons.elderly_rounded,
+      bg: Color(0xFFFEF3C7),
+      fg: Color(0xFFD97706),
+    ),
+    'health & wellness': (
+      label: 'Health &\nInsurance',
+      icon: Icons.favorite_rounded,
+      bg: Color(0xFFFEE2E2),
+      fg: Color(0xFFEF4444),
+    ),
+    'skills & employment': (
+      label: 'Employment\n& Skills',
+      icon: Icons.work_rounded,
+      bg: Color(0xFFF3E8FF),
+      fg: Color(0xFF7C3AED),
+    ),
+    'housing & shelter': (
+      label: 'Housing &\nUrban Dev.',
+      icon: Icons.home_work_rounded,
+      bg: Color(0xFFCFFAFE),
+      fg: Color(0xFF0891B2),
+    ),
+    'business & entrepreneurship': (
+      label: 'Business\n& Startups',
+      icon: Icons.trending_up_rounded,
+      bg: Color(0xFFE0E7FF),
+      fg: Color(0xFF4338CA),
+    ),
+    'banking, financial services and insurance': (
+      label: 'Banking &\nInsurance',
+      icon: Icons.account_balance_rounded,
+      bg: Color(0xFFE0E7FF),
+      fg: Color(0xFF4338CA),
+    ),
+    'public safety, law & justice': (
+      label: 'Public Safety\n& Justice',
+      icon: Icons.verified_user_rounded,
+      bg: Color(0xFFEDE9FE),
+      fg: Color(0xFF6D28D9),
+    ),
+    'science, it & communications': (
+      label: 'Science, IT\n& Digital',
+      icon: Icons.devices_rounded,
+      bg: Color(0xFFE0F2FE),
+      fg: Color(0xFF0284C7),
+    ),
+    'sports & culture': (
+      label: 'Sports &\nCulture',
+      icon: Icons.emoji_events_rounded,
+      bg: Color(0xFFFEF3C7),
+      fg: Color(0xFFD97706),
+    ),
+    'transport & infrastructure': (
+      label: 'Transport &\nMobility',
+      icon: Icons.directions_bus_rounded,
+      bg: Color(0xFFCFFAFE),
+      fg: Color(0xFF0891B2),
+    ),
+    'travel & tourism': (
+      label: 'Travel &\nTourism',
+      icon: Icons.explore_rounded,
+      bg: Color(0xFFDCFCE7),
+      fg: Color(0xFF15803D),
+    ),
+    'utility & sanitation': (
+      label: 'Utility &\nSanitation',
+      icon: Icons.bolt_rounded,
+      bg: Color(0xFFFEF9C3),
+      fg: Color(0xFFCA8A04),
+    ),
+  };
+
+  static String _formatCategoryDisplay(String raw) {
+    final spaced = raw.replaceAll(RegExp(r',\s*'), ', ').trim();
+    if (spaced.toLowerCase() == 'social welfare & empowerment') {
+      return 'Social Welfare & Empowerment';
+    }
+    return spaced;
+  }
+
+  _CategoryItem _toCategoryTile(String rawName) {
+    final normalized = _formatCategoryDisplay(rawName).toLowerCase();
+    final visual = _categoryVisuals[normalized];
+    if (visual != null) {
+      return _CategoryItem(visual.label, visual.icon, visual.bg, visual.fg, rawName);
+    }
+    const fallbackPalettes = [
+      (icon: Icons.account_balance_wallet_rounded, bg: Color(0xFFD1FAE5), fg: Color(0xFF059669)),
+      (icon: Icons.local_hospital_rounded, bg: Color(0xFFFEE2E2), fg: Color(0xFFDC2626)),
+      (icon: Icons.auto_stories_rounded, bg: Color(0xFFE0F2FE), fg: Color(0xFF0284C7)),
+      (icon: Icons.handyman_rounded, bg: Color(0xFFFEF3C7), fg: Color(0xFFD97706)),
+      (icon: Icons.public_rounded, bg: Color(0xFFF3E8FF), fg: Color(0xFF7C3AED)),
+    ];
+    final palette = fallbackPalettes[rawName.hashCode.abs() % fallbackPalettes.length];
+    return _CategoryItem(
+      _formatCategoryDisplay(rawName),
+      palette.icon,
+      palette.bg,
+      palette.fg,
+      rawName,
+    );
+  }
+
   // ── Explore Categories ────────────────────────────────────────────────────
   Widget _buildExploreCategories() {
-    final categories = _categories.take(8).map((name)=>_CategoryItem(
-      name,Icons.category_outlined,const Color(0xFFE0F2FE),const Color(0xFF0284C7),name));
+    const preferredOrder = [
+      'agriculture, rural & environment',
+      'education & learning',
+      'women and child',
+      'social welfare & empowerment',
+      'health & wellness',
+      'skills & employment',
+      'housing & shelter',
+      'business & entrepreneurship',
+    ];
+    final sorted = List<String>.from(_categories)
+      ..sort((a, b) {
+        final ia = preferredOrder.indexOf(_formatCategoryDisplay(a).toLowerCase());
+        final ib = preferredOrder.indexOf(_formatCategoryDisplay(b).toLowerCase());
+        final ra = ia == -1 ? 999 : ia;
+        final rb = ib == -1 ? 999 : ib;
+        if (ra != rb) return ra.compareTo(rb);
+        return a.compareTo(b);
+      });
+    final categories = sorted.take(8).map(_toCategoryTile).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Explore by Category',
-                style: TextStyle(
+                AppStrings.tr('explore_by_category'),
+                style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: _dark,
@@ -847,17 +1241,122 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                   ),
                 );
               },
-              child: const Text('See All →',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+              child: Text(AppStrings.tr('see_all'),
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
             ),
           ],
         ),
         const SizedBox(height: 2),
-        GridView.count(
-          crossAxisCount: 4, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10, mainAxisSpacing: 10, mainAxisExtent: 112,
-          children: categories.map((c) => _buildCategoryCard(c)).toList(),
-        ),
+        if (_isLoadingCategories)
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            mainAxisExtent: 112,
+            children: List.generate(
+              8,
+              (_) => Container(
+                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _border),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 10,
+                      width: 52,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else if (_categoriesFailed)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_rounded, color: _muted, size: 22),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Could not load scheme categories.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: _dark,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _loadCategories,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Retry'),
+                ),
+              ],
+            ),
+          )
+        else if (categories.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.category_outlined, color: _muted, size: 22),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'No scheme categories available right now.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: _muted,
+                      fontFamily: 'Plus Jakarta Sans',
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _loadCategories,
+                  child: const Text('Refresh'),
+                ),
+              ],
+            ),
+          )
+        else
+          GridView.count(
+            crossAxisCount: 4, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10, mainAxisSpacing: 10, mainAxisExtent: 112,
+            children: categories.map((c) => _buildCategoryCard(c)).toList(),
+          ),
       ],
     );
   }
@@ -877,9 +1376,45 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 46, height: 46,
-              decoration: BoxDecoration(color: c.bgColor, borderRadius: BorderRadius.circular(12)),
-              child: Icon(c.icon, color: c.iconColor, size: 22),
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    c.bgColor,
+                    Color.lerp(c.bgColor, Colors.white, 0.35) ?? c.bgColor,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: c.iconColor.withValues(alpha: 0.18)),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.iconColor.withValues(alpha: 0.12),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned(
+                    right: 5,
+                    top: 5,
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.65),
+                      ),
+                    ),
+                  ),
+                  Icon(c.icon, color: c.iconColor, size: 23),
+                ],
+              ),
             ),
             const SizedBox(height: 6),
             Text(c.label, maxLines:2, overflow:TextOverflow.ellipsis,
@@ -911,13 +1446,18 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             Expanded(
               child: Row(
                 children: [
-                  Text(
-                    _selectedFilter == 3 ? 'Latest schemes' : 'Recommended',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: _dark,
-                      fontFamily: 'Plus Jakarta Sans',
+                  Flexible(
+                    child: Text(
+                      _selectedFilter == 3
+                          ? AppStrings.tr('latest_schemes')
+                          : AppStrings.tr('recommended_for_you'),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: _dark,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -929,7 +1469,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
-                        '$_eligibleCount likely eligible',
+                        '$_eligibleCount Eligible',
                         style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -943,9 +1483,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             ),
             TextButton(
               onPressed: _selectedFilter == 3 ? _openCatalogue : _navigateToEligibleSchemes,
-              child: const Text(
-                'View All',
-                style: TextStyle(
+              child: Text(
+                AppStrings.tr('view_all'),
+                style: const TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF2563EB),
@@ -994,8 +1534,43 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             ),
           )
         else ...[
-          if(_selectedFilter != 3 && _recommendationsFailed) OutlinedButton(onPressed:_loadPersonalizedEligibility,child:const Text('Could not load matches. Retry'))
-          else if(schemesToShow.isEmpty) const Text('No matching published schemes yet.'),
+          if (_selectedFilter != 3 && _recommendationsFailed)
+            OutlinedButton.icon(
+              onPressed: _loadPersonalizedEligibility,
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Could not load matches. Retry'),
+            )
+          else if (schemesToShow.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _border),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.filter_list_off_rounded, color: _muted, size: 20),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'No schemes matched this filter yet.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: _muted,
+                        fontFamily: 'Plus Jakarta Sans',
+                      ),
+                    ),
+                  ),
+                  if (_selectedFilter != 0)
+                    TextButton(
+                      onPressed: () => setState(() => _selectedFilter = 0),
+                      child: const Text('Show All'),
+                    ),
+                ],
+              ),
+            ),
           for (int idx = 0; idx < schemesToShow.take(3).length; idx++) ...[
             _buildSchemeCardFromItem(schemesToShow[idx]),
             if (idx < schemesToShow.take(3).length - 1) const SizedBox(height: 12),
@@ -1031,6 +1606,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       ));
     }
 
+    final isSaved = _savedSchemeKeys.contains(scheme.id);
     return _buildSchemeCard(
       badge: badge,
       badgeColor: badgeColor,
@@ -1042,6 +1618,8 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       imageIcon: scheme.iconFallback,
       imageColor: scheme.iconBg,
       buttonLabel: 'View Details →',
+      isSaved: isSaved,
+      onToggleSave: () => _toggleSavedScheme(scheme),
       onTap: () => _showSchemeDetails(scheme),
     );
   }
@@ -1059,6 +1637,8 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     required IconData imageIcon,
     required Color imageColor,
     required String buttonLabel,
+    bool isSaved = false,
+    VoidCallback? onToggleSave,
     VoidCallback? onTap,
     bool showDots = false,
   }) {
@@ -1094,7 +1674,17 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                   ],
                 ),
               ),
-              const Icon(Icons.favorite_border_rounded, size: 20, color: _muted),
+              IconButton(
+                tooltip: isSaved ? 'Remove bookmark' : 'Save scheme',
+                onPressed: onToggleSave,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: Icon(
+                  isSaved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  size: 20,
+                  color: isSaved ? const Color(0xFFDC2626) : _muted,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1247,6 +1837,33 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             ),
         ]
 
+        else if (_milestonesFailed) ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.cloud_off_rounded, color: _muted, size: 22),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Could not load upcoming milestones.',
+                    style: TextStyle(fontSize: 12.5, color: _dark, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: _loadUpcomingMilestones,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ]
+
         // Empty state: no milestones (profile complete, everything in order)
         else if (visibleMilestones.isEmpty) ...[
           Container(
@@ -1333,89 +1950,462 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     );
   }
 
+  void _showQuickSearchSuggestions() {
+    const suggestions = [
+      'Scholarship',
+      'PM Kisan',
+      'Health Insurance',
+      'Education Loan',
+      'Pension',
+      'MSME',
+      'Housing',
+      'Disability',
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Quick Search Topics',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: _dark,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Tap a topic to search across published government schemes:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _muted,
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: suggestions
+                      .map(
+                        (topic) => ActionChip(
+                          avatar: const Icon(Icons.search_rounded, size: 15, color: _navy),
+                          label: Text(
+                            topic,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: _dark,
+                              fontFamily: 'Plus Jakarta Sans',
+                            ),
+                          ),
+                          backgroundColor: const Color(0xFFF8FAFC),
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            _topSearchController.text = topic;
+                            setState(() {
+                              _schemesInitialSearchQuery = topic;
+                              _selectedCategoryFilter = null;
+                              _schemesInitialFilterIndex = 0;
+                              _selectedTab = 1;
+                            });
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showHomeAIAssistantModal() {
+    final candidates = <SchemeItem>[
+      ..._recommendedSchemes.where((s) => !s.isOfficialListing),
+      for (final s in _latestSchemes)
+        if (!s.isOfficialListing && !_recommendedSchemes.any((r) => r.id == s.id)) s,
+    ];
+    final questionCtrl = TextEditingController();
+    SchemeItem? selectedScheme = candidates.isNotEmpty ? candidates.first : null;
+    bool asking = false;
+    Map<String, dynamic> reply = {};
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          Future<void> submitQuestion([String? override]) async {
+            final q = (override ?? questionCtrl.text).trim();
+            if (override != null) questionCtrl.text = q;
+            if (selectedScheme == null || asking) return;
+            if (q.length < 2) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Enter at least 2 characters to ask.')),
+              );
+              return;
+            }
+            setModalState(() {
+              asking = true;
+              reply = {};
+            });
+            try {
+              final res = await FormService.request(
+                '/schemes/${Uri.encodeComponent(selectedScheme!.id)}/ask',
+                post: {'question': q},
+              );
+              if (context.mounted) {
+                setModalState(() => reply = res);
+              }
+            } catch (e) {
+              if (context.mounted) {
+                setModalState(() {
+                  reply = {
+                    'answer': e.toString().contains('429')
+                        ? 'Too many questions right now. Please wait a moment and retry.'
+                        : 'Reviewed AI guidance is temporarily unavailable for this scheme.',
+                  };
+                });
+              }
+            } finally {
+              if (context.mounted) {
+                setModalState(() => asking = false);
+              }
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE2E8F0),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF2F3FF),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.smart_toy_rounded, color: Color(0xFF3525CD)),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Sathi Official-Source Q&A',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: _dark,
+                                      fontFamily: 'Plus Jakarta Sans',
+                                    ),
+                                  ),
+                                  Text(
+                                    'Ask questions answered directly from reviewed official sources',
+                                    style: TextStyle(fontSize: 11.5, color: _muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close_rounded, color: _muted),
+                              onPressed: () => Navigator.pop(sheetCtx),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        if (candidates.isEmpty) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Browse the Schemes tab to pick a reviewed scheme and ask questions about its official criteria.',
+                                  style: TextStyle(fontSize: 13, color: _muted),
+                                ),
+                                const SizedBox(height: 12),
+                                ElevatedButton(
+                                  onPressed: () {
+                                    Navigator.pop(sheetCtx);
+                                    setState(() => _selectedTab = 1);
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: _navy,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  child: const Text('Browse Schemes'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          DropdownButtonFormField<SchemeItem>(
+                            initialValue: selectedScheme,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: 'Select reviewed scheme',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            ),
+                            items: candidates
+                                .take(15)
+                                .map(
+                                  (s) => DropdownMenuItem<SchemeItem>(
+                                    value: s,
+                                    child: Text(s.title, overflow: TextOverflow.ellipsis),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (val) => setModalState(() {
+                              selectedScheme = val;
+                              reply = {};
+                            }),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              'Who is eligible?',
+                              'What documents are needed?',
+                              'What is the benefit amount?',
+                            ]
+                                .map(
+                                  (prompt) => ActionChip(
+                                    label: Text(prompt, style: const TextStyle(fontSize: 11.5)),
+                                    onPressed: asking ? null : () => submitQuestion(prompt),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: questionCtrl,
+                            maxLength: 300,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => submitQuestion(),
+                            decoration: InputDecoration(
+                              hintText: 'Ask a question about this scheme...',
+                              helperText: 'Do not include personal information.',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.send_rounded, color: Color(0xFF3525CD)),
+                                onPressed: asking ? null : () => submitQuestion(),
+                              ),
+                            ),
+                          ),
+                          if (asking) ...[
+                            const SizedBox(height: 8),
+                            const LinearProgressIndicator(),
+                          ],
+                          if (reply.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF2F3FF),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: const Color(0xFFD6E3FF)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (reply['highlight'] != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Text(
+                                        'Local model excerpt · ${reply["highlight"]}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF3525CD),
+                                        ),
+                                      ),
+                                    ),
+                                  SelectableText(
+                                    reply['answer']?.toString() ?? 'Reviewed evidence unavailable',
+                                    style: const TextStyle(fontSize: 13, color: _dark, height: 1.45),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () {
+                                final s = selectedScheme;
+                                Navigator.pop(sheetCtx);
+                                if (s != null) _showSchemeDetails(s);
+                              },
+                              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                              label: const Text('Open full scheme details'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _showAllMilestonesSheet() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.85,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        expand: false,
-        builder: (_, controller) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 44, height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(99),
-                ),
+      builder: (_) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.85,
+            minChildSize: 0.5,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (_, controller) => Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Upcoming for You',
-                            style: TextStyle(
-                              fontFamily: 'Plus Jakarta Sans',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Personalised milestones based on your profile',
-                            style: TextStyle(
-                              fontFamily: 'Plus Jakarta Sans',
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                        ],
-                      ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 44, height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(99),
                     ),
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(10),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Upcoming for You',
+                                style: TextStyle(
+                                  fontFamily: 'Plus Jakarta Sans',
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Personalised milestones based on your profile',
+                                style: TextStyle(
+                                  fontFamily: 'Plus Jakarta Sans',
+                                  fontSize: 12,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
-                      ),
+                        GestureDetector(
+                          onTap: () => Navigator.pop(context),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.close_rounded, size: 18, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: controller,
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                      itemCount: _upcomingMilestones.length,
+                      itemBuilder: (_, i) {
+                        final m = _upcomingMilestones[i];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _MilestoneTile(milestone: m, expanded: true),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
-              const Divider(height: 1, color: Color(0xFFF1F5F9)),
-              Expanded(
-                child: ListView.builder(
-                  controller: controller,
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                  itemCount: _upcomingMilestones.length,
-                  itemBuilder: (_, i) {
-                    final m = _upcomingMilestones[i];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _MilestoneTile(milestone: m, expanded: true),
-                    );
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1428,10 +2418,19 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       if (_notificationsFilter == 'Action Needed') {
         final cat = (n['category'] as String? ?? '').toLowerCase();
         final prio = (n['priority'] as String? ?? '').toLowerCase();
-        return cat == 'urgent' || cat == 'document' || prio == 'urgent' || prio == 'high';
+        return cat == 'urgent' ||
+            cat == 'document' ||
+            cat == 'document_missing' ||
+            cat == 'policy_change' ||
+            cat == 'newly_eligible' ||
+            prio == 'urgent' ||
+            prio == 'high';
       } else if (_notificationsFilter == 'New Schemes') {
         final cat = (n['category'] as String? ?? '').toLowerCase();
-        return cat == 'new_scheme' || cat == 'event';
+        return cat == 'new_scheme' ||
+            cat == 'newly_eligible' ||
+            cat == 'event' ||
+            cat == 'policy_change';
       }
       return true;
     }).toList();
@@ -1586,6 +2585,37 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                     ),
                   ),
                 ),
+            ] else if (_notificationsFailed) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: _border),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, color: _muted, size: 36),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Could not load notifications.',
+                      style: TextStyle(
+                        fontFamily: 'Plus Jakarta Sans',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: _dark,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _loadNotifications,
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
             ] else if (filtered.isEmpty) ...[
               Container(
                 width: double.infinity,
@@ -1595,29 +2625,40 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: const Color(0xFF6EE7B7)),
                 ),
-                child: const Column(
+                child: Column(
                   children: [
-                    Icon(Icons.mark_email_read_rounded, color: Color(0xFF059669), size: 48),
-                    SizedBox(height: 12),
+                    const Icon(Icons.mark_email_read_rounded, color: Color(0xFF059669), size: 48),
+                    const SizedBox(height: 12),
                     Text(
-                      'All Caught Up!',
-                      style: TextStyle(
+                      _notifications.isNotEmpty
+                          ? 'No $_notificationsFilter Alerts'
+                          : 'All Caught Up!',
+                      style: const TextStyle(
                         fontFamily: 'Plus Jakarta Sans',
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF064E3B),
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
-                      'No new notifications right now. Check back when updates or schemes release.',
+                      _notifications.isNotEmpty
+                          ? 'Try viewing all notifications to inspect other scheme updates.'
+                          : 'No new notifications right now. Check back when updates or schemes release.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontFamily: 'Plus Jakarta Sans',
                         fontSize: 13,
                         color: Color(0xFF047857),
                       ),
                     ),
+                    if (_notifications.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      TextButton(
+                        onPressed: () => setState(() => _notificationsFilter = 'All'),
+                        child: const Text('Show All Notifications'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1650,48 +2691,56 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Quick Actions',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _dark, fontFamily: 'Plus Jakarta Sans')),
+        Text(AppStrings.tr('quick_actions'),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: _dark, fontFamily: 'Plus Jakarta Sans')),
         const SizedBox(height: 10),
-        GridView.count(
-          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 2.3,
-          children: actions.map((a) => GestureDetector(
-            onTap: () {
-              if (a.label.contains('Eligibility')) {
-                _navigateToEligibleSchemes();
-              } else if (a.label.contains('Documents')) {
-                _guide('documents');
-              } else if (a.label.contains('Reminders')) {
-                _guide('reminders');
-              } else {
-                setState(()=>_selectedTab=1);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Choose a scheme to ask about its official sources.')));
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white, borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _border),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 6)],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38, height: 38,
-                    decoration: BoxDecoration(color: a.iconBg, borderRadius: BorderRadius.circular(10)),
-                    child: Icon(a.icon, color: a.iconColor, size: 18),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop = constraints.maxWidth >= 720;
+            return GridView.count(
+              crossAxisCount: isDesktop ? 4 : 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: isDesktop ? 2.05 : 2.3,
+              children: actions.map((a) => GestureDetector(
+                onTap: () {
+                  if (a.label.contains('Eligibility')) {
+                    _navigateToEligibleSchemes();
+                  } else if (a.label.contains('Documents')) {
+                    _guide('documents');
+                  } else if (a.label.contains('Reminders')) {
+                    _guide('reminders');
+                  } else {
+                    _showHomeAIAssistantModal();
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white, borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _border),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 6)],
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(a.label,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _dark, height: 1.35, fontFamily: 'Plus Jakarta Sans')),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38, height: 38,
+                        decoration: BoxDecoration(color: a.iconBg, borderRadius: BorderRadius.circular(10)),
+                        child: Icon(a.icon, color: a.iconColor, size: 18),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(a.label,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _dark, height: 1.35, fontFamily: 'Plus Jakarta Sans')),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          )).toList(),
+                ),
+              )).toList(),
+            );
+          },
         ),
         const SizedBox(height: 12),
         // Updates banner
@@ -1754,10 +2803,10 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Latest Schemes',
-                style: TextStyle(
+                AppStrings.tr('latest_schemes'),
+                style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: _dark,
@@ -1768,9 +2817,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             ),
             TextButton(
               onPressed: _openCatalogue,
-              child: const Text(
-                'View All >',
-                style: TextStyle(
+              child: Text(
+                '${AppStrings.tr('view_all')} >',
+                style: const TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF2563EB),
@@ -1804,7 +2853,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
             ));
             if (s.category.isNotEmpty && s.category != 'General') {
               tags.add(_TagItem(
-                s.category,
+                _formatCategoryDisplay(s.category),
                 _emeraldLight,
                 const Color(0xFF065F46),
               ));
@@ -1952,10 +3001,13 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
 
   // ── Bottom Nav ────────────────────────────────────────────────────────────
   Widget _buildBottomNav() {
+    final docTabLabel = AppPreferences.instance.currentLanguage == 'English'
+        ? 'Documents'
+        : label('documents');
     final tabs = [
       _NavTab(label('home'), Icons.home_rounded),
       _NavTab(label('schemes'), Icons.grid_view_rounded),
-      _NavTab(label('documents'), Icons.description_outlined),
+      _NavTab(docTabLabel, Icons.description_outlined),
       _NavTab(label('alerts'), Icons.notifications_outlined, badge: _unreadNotificationsCount > 0 ? '$_unreadNotificationsCount' : null),
       _NavTab(label('profile'), Icons.person_outline_rounded),
     ];
@@ -1967,54 +3019,91 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(tabs.length, (i) {
-              final active = i == _selectedTab;
-              return Expanded(child: Semantics(button:true,label:tabs[i].label,child:GestureDetector(
-                onTap: () {
-                  if(i==2){_guide('documents');return;}
-                  if(i==0)_loadPersonalizedEligibility();
-                  if(i==3)_loadNotifications();
-                  setState(()=>_selectedTab=i);
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        children: [
-                          Icon(tabs[i].icon,
-                            size: 22,
-                            color: active ? _emerald : const Color(0xFF94A3B8)),
-                          if (tabs[i].badge != null) Positioned(
-                            top: -2, right: -4,
-                            child: Container(
-                              width: 15, height: 15,
-                              decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                              child: Center(
-                                child: Text(tabs[i].badge!, style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w800)),
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: List.generate(tabs.length, (i) {
+                  final active = i == _selectedTab;
+                  return Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: tabs[i].label,
+                      child: GestureDetector(
+                        onTap: () {
+                          if (i == 2) {
+                            _guide('documents');
+                            return;
+                          }
+                          if (i == 0) _loadPersonalizedEligibility();
+                          if (i == 3) _loadNotifications();
+                          setState(() => _selectedTab = i);
+                        },
+                        behavior: HitTestBehavior.opaque,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Stack(
+                                children: [
+                                  Icon(
+                                    tabs[i].icon,
+                                    size: 22,
+                                    color: active ? _emerald : const Color(0xFF94A3B8),
+                                  ),
+                                  if (tabs[i].badge != null)
+                                    Positioned(
+                                      top: -2,
+                                      right: -4,
+                                      child: Container(
+                                        width: 15,
+                                        height: 15,
+                                        decoration: const BoxDecoration(
+                                          color: Colors.red,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            tabs[i].badge!,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 8,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ),
+                              const SizedBox(height: 3),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  tabs[i].label,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                                    color: active ? _emerald : const Color(0xFF94A3B8),
+                                    fontFamily: 'Plus Jakarta Sans',
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(tabs[i].label, maxLines:1,overflow:TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10, fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-                          color: active ? _emerald : const Color(0xFF94A3B8),
-                          fontFamily: 'Plus Jakarta Sans',
-                        )),
-                    ],
-                  ),
-                ),
-              )));
-            }),
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
         ),
       ),
@@ -2217,17 +3306,26 @@ class _NotificationCard extends StatelessWidget {
           ),
           const Divider(height: 1, indent: 14, endIndent: 14, color: Color(0xFFF1F5F9)),
           InkWell(
-            onTap: () {
+            onTap: () async {
               if (schemeSlug.isNotEmpty) {
                 onSchemeTap(schemeSlug, title);
               } else if (actionUrl.isNotEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Opening portal: $actionUrl'),
-                    backgroundColor: const Color(0xFF131B2E),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
+                final uri = Uri.tryParse(actionUrl);
+                if (uri != null &&
+                    uri.scheme == 'https' &&
+                    (uri.host.endsWith('.gov.in') || uri.host.endsWith('.nic.in'))) {
+                  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  if (ok || !context.mounted) return;
+                }
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Official government portal link could not be opened.'),
+                      backgroundColor: Color(0xFF131B2E),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
               } else {
                 onSchemeTap('', title);
               }
@@ -2471,10 +3569,22 @@ class _MilestoneTile extends StatelessWidget {
           ] else if (!expanded) ...[
             const Divider(height: 1, indent: 14, endIndent: 14, color: Color(0xFFF1F5F9)),
             InkWell(
-              onTap: () {
-                if (actionUrl != null && actionUrl.isNotEmpty) {
-                  openGuide(context,'check',key:milestone['scheme_slug']);
-                } else {openGuide(context,'reminders');}
+              onTap: () async {
+                final slug = milestone['scheme_slug']?.toString().trim() ?? '';
+                if (slug.isNotEmpty) {
+                  openGuide(context, 'check', key: slug);
+                } else if (actionUrl != null && actionUrl.isNotEmpty) {
+                  final uri = Uri.tryParse(actionUrl);
+                  if (uri != null &&
+                      uri.scheme == 'https' &&
+                      (uri.host.endsWith('.gov.in') || uri.host.endsWith('.nic.in'))) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    return;
+                  }
+                  openGuide(context, 'reminders');
+                } else {
+                  openGuide(context, 'reminders');
+                }
               },
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
               child: Padding(

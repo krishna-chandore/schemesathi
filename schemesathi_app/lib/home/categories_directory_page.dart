@@ -1,3 +1,4 @@
+import '../citizen_form/app_strings.dart';
 import '../schemes/scheme_service.dart';
 import 'package:flutter/material.dart';
 
@@ -52,17 +53,310 @@ class _CategoriesDirectoryPageState extends State<CategoriesDirectoryPage> {
   static const Color _outline = Color(0xFF74777F);
   static const Color _border = Color(0xFFE2E8F0);
 
-  // Exact 15 government entitlement sectors from code.html
-  List<CategoryDetailItem> _allCategories=[];
-  @override
-  void initState(){
-    super.initState();
-    SchemeService.instance.categories().then((items){
-      if(mounted) {
-        setState(()=>_allCategories=items.map((name)=>CategoryDetailItem(title:name,
-        subtitle:'Browse published schemes',icon:Icons.category_outlined,query:name,keywords:[name])).toList());
+  List<CategoryDetailItem> _allCategories = [];
+  bool _isLoading = true;
+  bool _loadFailed = false;
+
+  static const Map<String, ({String subtitle, IconData icon, List<String> keywords})>
+  _sectorMeta = {
+    'agriculture, rural & environment': (
+      subtitle:
+          'Agriculture, farmers, rural development, irrigation, livestock, environment and natural resources.',
+      icon: Icons.eco_outlined,
+      keywords: [
+        'agriculture',
+        'rural',
+        'environment',
+        'farmers',
+        'farming',
+        'irrigation',
+        'livestock',
+        'natural resources',
+        'kisan',
+        'krishi',
+      ],
+    ),
+    'banking, financial services and insurance': (
+      subtitle:
+          'Banking, financial inclusion, insurance, pensions, savings and financial assistance.',
+      icon: Icons.account_balance_outlined,
+      keywords: [
+        'banking',
+        'financial',
+        'insurance',
+        'pensions',
+        'savings',
+        'assistance',
+        'inclusion',
+        'loan',
+        'bima',
+        'pension',
+      ],
+    ),
+    'business & entrepreneurship': (
+      subtitle:
+          'MSME, startups, self-employment, business loans and entrepreneurship support.',
+      icon: Icons.business_center_outlined,
+      keywords: [
+        'business',
+        'entrepreneurship',
+        'msme',
+        'startups',
+        'self employment',
+        'loans',
+        'funding',
+        'enterprise',
+        'mudra',
+        'udyog',
+      ],
+    ),
+    'education & learning': (
+      subtitle:
+          'Scholarships, school education, higher education, fellowships and student assistance.',
+      icon: Icons.school_outlined,
+      keywords: [
+        'education',
+        'learning',
+        'scholarships',
+        'school',
+        'higher education',
+        'fellowships',
+        'student',
+        'coaching',
+        'college',
+        'shiksha',
+      ],
+    ),
+    'health & wellness': (
+      subtitle:
+          'Healthcare, medical assistance, health insurance, maternity care and wellness.',
+      icon: Icons.favorite_border_rounded,
+      keywords: [
+        'health',
+        'wellness',
+        'healthcare',
+        'medical assistance',
+        'insurance',
+        'maternity care',
+        'hospital',
+        'clinic',
+        'ayushman',
+        'aarogya',
+      ],
+    ),
+    'housing & shelter': (
+      subtitle:
+          'Affordable housing, housing subsidies, home construction and shelter assistance.',
+      icon: Icons.home_outlined,
+      keywords: [
+        'housing',
+        'shelter',
+        'affordable housing',
+        'subsidies',
+        'home construction',
+        'pmay',
+        'awas',
+        'ghar',
+      ],
+    ),
+    'public safety, law & justice': (
+      subtitle:
+          'Public safety, legal assistance, justice-related support and protection schemes.',
+      icon: Icons.verified_user_outlined,
+      keywords: [
+        'public safety',
+        'law',
+        'justice',
+        'legal assistance',
+        'support',
+        'protection',
+        'police',
+        'court',
+        'nyay',
+        'rights',
+      ],
+    ),
+    'science, it & communications': (
+      subtitle:
+          'Science, technology, innovation, IT, research and digital communication.',
+      icon: Icons.devices_outlined,
+      keywords: [
+        'science',
+        'it',
+        'communications',
+        'technology',
+        'innovation',
+        'research',
+        'digital',
+        'internet',
+        'telecom',
+        'computer',
+      ],
+    ),
+    'skills & employment': (
+      subtitle:
+          'Skill development, vocational training, employment, apprenticeships and job assistance.',
+      icon: Icons.settings_outlined,
+      keywords: [
+        'skills',
+        'employment',
+        'skill development',
+        'vocational training',
+        'apprenticeships',
+        'job',
+        'rozgar',
+        'work',
+        'kaushal',
+      ],
+    ),
+    'social welfare & empowerment': (
+      subtitle:
+          'SC/ST/OBC welfare, senior citizens, persons with disabilities, pensions and social assistance.',
+      icon: Icons.diversity_3_outlined,
+      keywords: [
+        'social welfare',
+        'empowerment',
+        'sc',
+        'st',
+        'obc',
+        'senior citizens',
+        'disabilities',
+        'pensions',
+        'assistance',
+        'kalyan',
+      ],
+    ),
+    'sports & culture': (
+      subtitle:
+          'Sports scholarships, athlete support, cultural activities and arts promotion.',
+      icon: Icons.emoji_events_outlined,
+      keywords: [
+        'sports',
+        'culture',
+        'athletic',
+        'athlete',
+        'tournament',
+        'art promotion',
+        'heritage',
+        'khel',
+      ],
+    ),
+    'transport & infrastructure': (
+      subtitle:
+          'Transport facilities, infrastructure development and mobility-related assistance.',
+      icon: Icons.directions_bus_outlined,
+      keywords: [
+        'transport',
+        'infrastructure',
+        'mobility',
+        'roads',
+        'vehicles',
+        'driving licence',
+        'bus',
+        'railway',
+        'transit',
+      ],
+    ),
+    'travel & tourism': (
+      subtitle:
+          'Tourism promotion, travel assistance and tourism-related development schemes.',
+      icon: Icons.explore_outlined,
+      keywords: [
+        'travel',
+        'tourism',
+        'promotion',
+        'travel assistance',
+        'tourist development',
+        'heritage',
+        'yatra',
+      ],
+    ),
+    'utility & sanitation': (
+      subtitle:
+          'Water supply, sanitation, electricity, essential utilities and cleanliness.',
+      icon: Icons.bolt_outlined,
+      keywords: [
+        'utility',
+        'sanitation',
+        'water supply',
+        'electricity',
+        'power',
+        'cleanliness',
+        'essential utilities',
+        'swachh',
+        'jal',
+      ],
+    ),
+    'women and child': (
+      subtitle:
+          'Women empowerment, maternity benefits, child nutrition, childcare and girl-child welfare.',
+      icon: Icons.child_care_outlined,
+      keywords: [
+        'women',
+        'child',
+        'women and child',
+        'maternity benefits',
+        'child nutrition',
+        'childcare',
+        'girl welfare',
+        'poshan',
+        'mahila',
+        'balika',
+      ],
+    ),
+  };
+
+  /// Format API category names cleanly for display while keeping [query] exact.
+  static String formatCategoryTitle(String raw) {
+    final spaced = raw.replaceAll(RegExp(r',\s*'), ', ').trim();
+    if (spaced.toLowerCase() == 'social welfare & empowerment') {
+      return 'Social Welfare & Empowerment';
+    }
+    return spaced;
+  }
+
+  CategoryDetailItem _toDetailItem(String rawName) {
+    final displayTitle = formatCategoryTitle(rawName);
+    final meta = _sectorMeta[displayTitle.toLowerCase()];
+    return CategoryDetailItem(
+      title: displayTitle,
+      subtitle: meta?.subtitle ?? 'Browse published schemes in $displayTitle.',
+      icon: meta?.icon ?? Icons.category_outlined,
+      query: rawName,
+      keywords: meta?.keywords ?? [rawName, displayTitle],
+    );
+  }
+
+  Future<void> _loadCategories() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _loadFailed = false;
+      });
+    }
+    try {
+      final items = await SchemeService.instance.categories();
+      if (mounted) {
+        setState(() {
+          _allCategories = items.map(_toDetailItem).toList();
+          _isLoading = false;
+          _loadFailed = false;
+        });
       }
-    }).catchError((_){});
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
     _searchController.addListener(() => setState(() {}));
   }
 
@@ -91,42 +385,79 @@ class _CategoriesDirectoryPageState extends State<CategoriesDirectoryPage> {
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header: Back button + Title + Actions ──
-              _buildHeaderRow(),
-              const SizedBox(height: 12),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Header: Back button + Title + Actions ──
+                  _buildHeaderRow(),
+                  const SizedBox(height: 12),
 
-              // ── Quick Filter Bar ──
-              if (_isSearchVisible) ...[
-                _buildQuickFilterBar(filtered.length),
-                const SizedBox(height: 14),
-              ],
+                  // ── Quick Filter Bar ──
+                  if (_isSearchVisible) ...[
+                    _buildQuickFilterBar(filtered.length),
+                    const SizedBox(height: 14),
+                  ],
 
-              // ── Category List or Empty State ──
-              if (filtered.isEmpty)
-                _buildEmptyState()
-              else
-                ListView.separated(
-                  physics: const NeverScrollableScrollPhysics(),
-                  shrinkWrap: true,
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final item = filtered[index];
-                    return _buildCategoryCard(item);
-                  },
-                ),
+                  // ── Category List or Error/Empty State ──
+                  if (_isLoading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_loadFailed)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 40),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.cloud_off_rounded, size: 40, color: _outline),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Could not load scheme sectors.',
+                              style: TextStyle(
+                                fontFamily: 'Plus Jakarta Sans',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: _onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _loadCategories,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (filtered.isEmpty)
+                    _buildEmptyState()
+                  else
+                    ListView.separated(
+                      physics: const NeverScrollableScrollPhysics(),
+                      shrinkWrap: true,
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final item = filtered[index];
+                        return _buildCategoryCard(item);
+                      },
+                    ),
 
-              const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-              // ── Bottom Helper Civic Banner ──
-              _buildCivicBanner(),
-              const SizedBox(height: 40),
-            ],
+                  // ── Bottom Helper Civic Banner ──
+                  _buildCivicBanner(),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -165,11 +496,11 @@ class _CategoriesDirectoryPageState extends State<CategoriesDirectoryPage> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'All Categories',
                       style: TextStyle(
                         fontFamily: 'Plus Jakarta Sans',
@@ -181,8 +512,10 @@ class _CategoriesDirectoryPageState extends State<CategoriesDirectoryPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '15 government entitlement sectors',
-                      style: TextStyle(
+                      _allCategories.isNotEmpty
+                          ? '${_allCategories.length} government entitlement sectors'
+                          : 'Government entitlement sectors',
+                      style: const TextStyle(
                         fontFamily: 'Plus Jakarta Sans',
                         fontSize: 11.5,
                         color: _onSurfaceVariant,
@@ -238,9 +571,13 @@ class _CategoriesDirectoryPageState extends State<CategoriesDirectoryPage> {
               onTap: () {
                 _searchController.clear();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Showing all 15 sectors'),
-                    duration: Duration(milliseconds: 900),
+                  SnackBar(
+                    content: Text(
+                      _allCategories.isNotEmpty
+                          ? 'Showing all ${_allCategories.length} sectors'
+                          : 'Showing all sectors',
+                    ),
+                    duration: const Duration(milliseconds: 900),
                   ),
                 );
               },
@@ -553,20 +890,20 @@ class _CategoriesDirectoryPageState extends State<CategoriesDirectoryPage> {
                       Navigator.of(context).pop('Eligible');
                     }
                   },
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Launch Eligibility Finder',
-                        style: TextStyle(
+                        AppStrings.tr('launch_eligibility_finder'),
+                        style: const TextStyle(
                           fontFamily: 'Plus Jakarta Sans',
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: _secondary,
                         ),
                       ),
-                      SizedBox(width: 4),
-                      Icon(
+                      const SizedBox(width: 4),
+                      const Icon(
                         Icons.arrow_forward_rounded,
                         size: 14,
                         color: _secondary,

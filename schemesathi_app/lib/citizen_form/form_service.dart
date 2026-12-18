@@ -22,7 +22,7 @@ class CitizenFormData {
   final String tehsil;
   final String areaType;
   final String domicileStatus;
-  final bool localResidenceOutside;
+  final bool? localResidenceOutside;
   final String familyId;
 
   // Step 3: Occupation & Study
@@ -64,7 +64,7 @@ class CitizenFormData {
     this.tehsil = '',
     this.areaType = '',
     this.domicileStatus = '',
-    this.localResidenceOutside = false,
+    this.localResidenceOutside,
     this.familyId = '',
     required this.occupation,
     this.studyLevel = '',
@@ -163,10 +163,66 @@ class FormService {
 
   static Future<void> clearSession() async {
     final prefs = await SharedPreferences.getInstance();
+    final key = await _currentAccountKeyIfAny(prefs);
+    if (key != null) {
+      await prefs.remove('draft_extras::$key');
+    }
     await prefs.remove('guest_session');
     await prefs.remove('user_state');
     cachedUserState = null;
     _guest = null;
+  }
+
+  static Future<String?> _currentAccountKeyIfAny(SharedPreferences prefs) async {
+    final auth = ClerkAuthService.instance;
+    final uid = auth.clerkUserId?.trim();
+    if (uid != null && uid.isNotEmpty) return 'user:$uid';
+    final email = auth.userEmail?.trim().toLowerCase();
+    if ((auth.isSignedIn) && email != null && email.isNotEmpty) {
+      return 'email:$email';
+    }
+    final guest = prefs.getString('guest_session');
+    if (guest != null && guest.isNotEmpty) return 'guest:$guest';
+    return null;
+  }
+
+  /// Unique session key scoping draft-only UI preferences to the active
+  /// signed-in or guest account without cross-account leakage.
+  static Future<String> currentAccountKey() async {
+    final auth = ClerkAuthService.instance;
+    final uid = auth.clerkUserId?.trim();
+    if (uid != null && uid.isNotEmpty) return 'user:$uid';
+    final email = auth.userEmail?.trim().toLowerCase();
+    if (auth.isSignedIn && email != null && email.isNotEmpty) {
+      return 'email:$email';
+    }
+    return 'guest:${await (_guest ??= _guestToken())}';
+  }
+
+  static Future<void> saveDraftExtras(Map<String, dynamic> extras) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = await currentAccountKey();
+    await prefs.setString('draft_extras::$key', jsonEncode(extras));
+  }
+
+  static Future<Map<String, dynamic>?> loadDraftExtras() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = await currentAccountKey();
+    final raw = prefs.getString('draft_extras::$key');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<void> clearDraftExtras() async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = await currentAccountKey();
+    await prefs.remove('draft_extras::$key');
   }
 
   static Future<Map<String, String>> headers() async {
@@ -201,12 +257,19 @@ class FormService {
 
   Future<bool> checkProfile(String email) => isProfileCompletedLocally(email);
 
-  Future<bool> isProfileCompletedLocally([String? email]) async {
+  /// Checks whether the current session owns a submitted profile.
+  /// Returns `null` when the check fails due to a transient network/server error
+  /// so callers can offer Retry rather than misclassifying returning users.
+  Future<bool?> checkProfileStatus() async {
     try {
       return (await request('/profile'))['exists'] == true;
     } catch (_) {
-      return false;
+      return null;
     }
+  }
+
+  Future<bool> isProfileCompletedLocally([String? email]) async {
+    return (await checkProfileStatus()) == true;
   }
 
   Future<String?> fetchUserProfileState({String? email, String? name}) async =>
@@ -337,5 +400,25 @@ class FormService {
       debugPrint('[CitizenFormService] fetchRecommendations error: $e');
     }
     return null;
+  }
+
+  /// Fetches citizen profile submission revisions from `GET /submissions`.
+  Future<List<Map<String, dynamic>>> fetchSubmissions({int limit = 10}) async {
+    final safeLimit = limit.clamp(1, 50);
+    final url = Uri.parse('$baseUrl/submissions?limit=$safeLimit');
+    final response = await http
+        .get(url, headers: await headers())
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is List) {
+        return decoded
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+      return const [];
+    }
+    throw Exception('Could not load submission history (${response.statusCode}).');
   }
 }

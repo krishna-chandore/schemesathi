@@ -105,6 +105,14 @@ class AppPreferences extends ChangeNotifier {
     }
   }
 
+  /// Clears cached user state upon logout or session switch without leaking
+  /// prior account state.
+  void resetSessionState() {
+    _currentState = 'All States';
+    FormService.cachedUserState = null;
+    notifyListeners();
+  }
+
   /// Sets and persists application language
   Future<void> setLanguage(String language, {String? email, String? clerkUserId}) async {
     if (_currentLanguage == language) return;

@@ -2,6 +2,7 @@ import 'guidance.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../citizen_form/app_strings.dart';
 import 'scheme_model.dart';
 import 'scheme_service.dart';
 
@@ -86,6 +87,14 @@ class _SchemesContentViewState extends State<SchemesContentView> {
     'Central',
     'State',
   ];
+
+  static String _formatCategoryLabel(String raw) {
+    final spaced = raw.replaceAll(RegExp(r',\s*'), ', ').trim();
+    if (spaced.toLowerCase() == 'social welfare & empowerment') {
+      return 'Social Welfare & Empowerment';
+    }
+    return spaced;
+  }
 
   List<String> _categories = ['All'];
   bool _failed=false;
@@ -364,6 +373,77 @@ class _SchemesContentViewState extends State<SchemesContentView> {
     return list;
   }
 
+  void _showSearchSuggestions() {
+    const suggestions = [
+      'Scholarship',
+      'PM Kisan',
+      'Health Insurance',
+      'Pension',
+      'MSME',
+      'Housing',
+      'Disability',
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Quick Search Topics',
+                  style: TextStyle(
+                    fontFamily: 'Plus Jakarta Sans',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF131B2E),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: suggestions
+                      .map(
+                        (topic) => ActionChip(
+                          avatar: const Icon(Icons.search_rounded, size: 15, color: Color(0xFF3525CD)),
+                          label: Text(topic),
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _searchController.text = topic;
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showSchemeDetails(SchemeItem scheme) async {
     await openGuide(context,'check',key:scheme.id);
     if(mounted && _selectedFilterIndex==1)_loadSchemesFromDb();
@@ -377,20 +457,25 @@ class _SchemesContentViewState extends State<SchemesContentView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return SafeArea(
-              child: DraggableScrollableSheet(
-                initialChildSize: 0.75,
-                minChildSize: 0.5,
-                maxChildSize: 0.9,
-                expand: false,
-                builder: (context, scrollController) {
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                    ),
+                    child: DraggableScrollableSheet(
+                      initialChildSize: 0.75,
+                      minChildSize: 0.5,
+                      maxChildSize: 0.9,
+                      expand: false,
+                      builder: (context, scrollController) {
                   return SingleChildScrollView(
                     controller: scrollController,
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -414,13 +499,13 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Row(
+                            Row(
                               children: [
-                                Icon(Icons.tune_rounded, size: 22, color: Color(0xFF3525CD)),
-                                SizedBox(width: 8),
+                                const Icon(Icons.tune_rounded, size: 22, color: Color(0xFF3525CD)),
+                                const SizedBox(width: 8),
                                 Text(
-                                  'Filter Schemes',
-                                  style: TextStyle(
+                                  AppStrings.tr('filter_schemes'),
+                                  style: const TextStyle(
                                     fontFamily: 'Plus Jakarta Sans',
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
@@ -437,9 +522,9 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                                   tempCategory = 'All';
                                 });
                               },
-                              child: const Text(
-                                'Reset All',
-                                style: TextStyle(
+                              child: Text(
+                                AppStrings.tr('reset_all'),
+                                style: const TextStyle(
                                   fontFamily: 'Plus Jakarta Sans',
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -553,7 +638,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                           children: _categories.map((c) {
                             final isSel = c == tempCategory;
                             return ChoiceChip(
-                              label: Text(c),
+                              label: Text(_formatCategoryLabel(c)),
                               selected: isSel,
                               selectedColor: const Color(0xFF0F1D36),
                               backgroundColor: Colors.grey.shade100,
@@ -598,9 +683,9 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                                 _loadSchemesFromDb();
                               }
                             },
-                            child: const Text(
-                              'Apply Filters',
-                              style: TextStyle(
+                            child: Text(
+                              AppStrings.tr('apply_filters'),
+                              style: const TextStyle(
                                 fontFamily: 'Plus Jakarta Sans',
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -612,6 +697,9 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                     ),
                   );
                 },
+                    ),
+                  ),
+                ),
               ),
             );
           },
@@ -621,17 +709,152 @@ class _SchemesContentViewState extends State<SchemesContentView> {
   }
 
   void _showAIAssistant() {
-    final reviewed = _filteredSchemes.where((s) => !s.isOfficialListing);
+    final reviewed = _filteredSchemes.where((s) => !s.isOfficialListing).toList();
     if (reviewed.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No reviewed sources available for these filters.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No reviewed sources available for these filters.'),
+        ),
+      );
       return;
     }
-    showModalBottomSheet(context:context,builder:(ctx)=>SafeArea(child:ListView(children:[
-      const ListTile(title:Text('Choose a source to ask about')),
-      for(final item in reviewed)ListTile(title:Text(item.title),onTap:(){
-        Navigator.pop(ctx);_showSchemeDetails(item);
-      }),
-    ])));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                child: SafeArea(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF3525CD),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.smart_toy_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Sathi AI Scheme Advisor',
+                            style: TextStyle(
+                              fontFamily: 'Plus Jakarta Sans',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF131B2E),
+                            ),
+                          ),
+                          Text(
+                            'Choose a reviewed scheme to ask about its official sources',
+                            style: TextStyle(
+                              fontFamily: 'Plus Jakarta Sans',
+                              fontSize: 12,
+                              color: Color(0xFF777587),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: reviewed.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, idx) {
+                      final item = reviewed[idx];
+                      return InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showSchemeDetails(item);
+                        },
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF2F3FF),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                item.iconFallback,
+                                color: const Color(0xFF3525CD),
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  item.title,
+                                  style: const TextStyle(
+                                    fontFamily: 'Plus Jakarta Sans',
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF131B2E),
+                                  ),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Color(0xFF3525CD),
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -679,9 +902,9 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Explore Schemes',
-                            style: TextStyle(
+                          Text(
+                            AppStrings.tr('explore_schemes'),
+                            style: const TextStyle(
                               fontFamily: 'Plus Jakarta Sans',
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
@@ -855,10 +1078,14 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                         icon: const Icon(Icons.clear_rounded, size: 18, color: Color(0xFF777587)),
                         onPressed: () => _searchController.clear(),
                       )
-                    : const Icon(
-                        Icons.mic_none_rounded,
-                        color: Color(0xFF777587),
-                        size: 20,
+                    : IconButton(
+                        tooltip: 'Quick search topics',
+                        icon: const Icon(
+                          Icons.mic_none_rounded,
+                          color: Color(0xFF777587),
+                          size: 20,
+                        ),
+                        onPressed: _showSearchSuggestions,
                       ),
                 border: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -956,7 +1183,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                           const Icon(Icons.category_rounded, size: 12, color: Color(0xFF0F1D36)),
                           const SizedBox(width: 4),
                           Text(
-                            _selectedCategory,
+                            _formatCategoryLabel(_selectedCategory),
                             style: const TextStyle(
                               fontFamily: 'Plus Jakarta Sans',
                               fontSize: 11.5,
@@ -1090,7 +1317,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                       });
                       _loadSchemesFromDb();
                     },
-                    child: const Text('Reset Filters'),
+                    child: Text(AppStrings.tr('reset_filters')),
                   ),
                 ],
               ),
@@ -1225,17 +1452,22 @@ class _SchemesContentViewState extends State<SchemesContentView> {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: CustomScrollView(
-        slivers: [
-          header,
-          if (!_isLoading)
-            SliverList.separated(
-              itemCount: schemes.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (_, index) => _buildSchemeCard(schemes[index]),
-            ),
-          footer,
-        ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: CustomScrollView(
+            slivers: [
+              header,
+              if (!_isLoading)
+                SliverList.separated(
+                  itemCount: schemes.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, index) => _buildSchemeCard(schemes[index]),
+                ),
+              footer,
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1335,7 +1567,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          scheme.category,
+                          _formatCategoryLabel(scheme.category),
                           style: const TextStyle(
                             fontFamily: 'Plus Jakarta Sans',
                             fontSize: 11,

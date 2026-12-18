@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth.dart';
 import '../citizen_form/app_preferences.dart';
+import '../citizen_form/app_strings.dart';
 import '../citizen_form/form_service.dart';
 import '../schemes/scheme_service.dart';
 import '../schemes/schemes_page.dart';
@@ -46,9 +47,14 @@ class SchemeSathiProfilePage extends StatelessWidget {
             )
           : null,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          child: ProfileContentView(userName: userName),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: ProfileContentView(userName: userName),
+            ),
+          ),
         ),
       ),
     );
@@ -171,11 +177,11 @@ class _ProfileContentViewState extends State<ProfileContentView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16.0),
+              Padding(
+                padding: const EdgeInsets.all(16.0),
                 child: Text(
-                  'Select State',
-                  style: TextStyle(
+                  AppStrings.tr('select_state'),
+                  style: const TextStyle(
                     fontFamily: 'Plus Jakarta Sans',
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -254,11 +260,11 @@ class _ProfileContentViewState extends State<ProfileContentView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16.0),
+              Padding(
+                padding: const EdgeInsets.all(16.0),
                 child: Text(
-                  'Select Language',
-                  style: TextStyle(
+                  AppStrings.tr('select_language'),
+                  style: const TextStyle(
                     fontFamily: 'Plus Jakarta Sans',
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -328,9 +334,9 @@ class _ProfileContentViewState extends State<ProfileContentView> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Confirm Logout',
-          style: TextStyle(
+        title: Text(
+          AppStrings.tr('confirm_logout'),
+          style: const TextStyle(
             fontFamily: 'Plus Jakarta Sans',
             fontWeight: FontWeight.w700,
           ),
@@ -342,7 +348,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(AppStrings.tr('cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -351,7 +357,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Logout'),
+            child: Text(AppStrings.tr('logout')),
           ),
         ],
       ),
@@ -360,6 +366,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
     if (confirm == true && mounted) {
       try {
         await FormService.clearSession();
+        AppPreferences.instance.resetSessionState();
         if (mounted) await ClerkAuthService.instance.signOut(context);
       } catch (e) {
         debugPrint('[Profile] Logout error: $e');
@@ -388,9 +395,9 @@ class _ProfileContentViewState extends State<ProfileContentView> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'My Profile',
-              style: TextStyle(
+            Text(
+              AppStrings.tr('my_profile'),
+              style: const TextStyle(
                 fontFamily: 'Plus Jakarta Sans',
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
@@ -510,20 +517,20 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                     const SizedBox(height: 4),
                     GestureDetector(
                       onTap: _navigateToForm,
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'View & edit profile',
-                            style: TextStyle(
+                            AppStrings.tr('view_edit_profile'),
+                            style: const TextStyle(
                               fontFamily: 'Plus Jakarta Sans',
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: ProfileDesignTokens.primary,
                             ),
                           ),
-                          SizedBox(width: 4),
-                          Icon(
+                          const SizedBox(width: 4),
+                          const Icon(
                             Icons.arrow_forward_rounded,
                             size: 14,
                             color: ProfileDesignTokens.primary,
@@ -586,10 +593,10 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'Profile Completion',
-                              style: TextStyle(
+                              AppStrings.tr('profile_completion'),
+                              style: const TextStyle(
                                 fontFamily: 'Plus Jakarta Sans',
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
@@ -644,14 +651,78 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Add more details to get better recommendations',
-                  style: TextStyle(
-                    fontFamily: 'Plus Jakarta Sans',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: ProfileDesignTokens.onSurfaceVariant,
-                  ),
+                Builder(
+                  builder: (context) {
+                    final rawMissing = _citizenProfile?['missing_core_fields'];
+                    final missingFields = rawMissing is List
+                        ? rawMissing
+                            .map((f) => f
+                                .toString()
+                                .split('_')
+                                .where((w) => w.isNotEmpty)
+                                .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+                                .join(' '))
+                            .toList()
+                        : <String>[];
+                    if (missingFields.isEmpty) {
+                      return Text(
+                        completionPct >= 100
+                            ? 'All core eligibility fields completed'
+                            : 'Add more details to get better recommendations',
+                        style: TextStyle(
+                          fontFamily: 'Plus Jakarta Sans',
+                          fontSize: 12,
+                          fontWeight: completionPct >= 100 ? FontWeight.w600 : FontWeight.w400,
+                          color: completionPct >= 100
+                              ? ProfileDesignTokens.tertiary
+                              : ProfileDesignTokens.onSurfaceVariant,
+                        ),
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${AppStrings.tr('missing_for_full_matches')} (${missingFields.length}):',
+                          style: const TextStyle(
+                            fontFamily: 'Plus Jakarta Sans',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: ProfileDesignTokens.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: missingFields
+                              .take(5)
+                              .map(
+                                (label) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: ProfileDesignTokens.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    label,
+                                    style: const TextStyle(
+                                      fontFamily: 'Plus Jakarta Sans',
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: ProfileDesignTokens.primary,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -680,20 +751,33 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.tertiary,
                 title: label('documents'),
-                subtitle: 'Track self-reported readiness',
-                onTap: ()=>openGuide(context,'documents'),
+                subtitle: _citizenProfile?['documents'] is List &&
+                        (_citizenProfile!['documents'] as List).isNotEmpty
+                    ? '${(_citizenProfile!['documents'] as List).length} ${AppStrings.tr('declared_word')} · ${AppStrings.tr('self_reported_readiness')}'
+                    : AppStrings.tr('track_self_reported'),
+                onTap: () {
+                  openGuide(context, 'documents').then((_) {
+                    if (mounted) _fetchProfileData();
+                  });
+                },
               ),
-              _buildMenuItem(icon:Icons.bookmark_outline,iconBg:ProfileDesignTokens.surfaceContainerHigh,
-                iconColor:ProfileDesignTokens.tertiary,title:label('saved'),subtitle:'Your bookmarks and status',
-                onTap:()=>openGuide(context,'saved')),
+              _buildDivider(),
+              _buildMenuItem(
+                icon: Icons.bookmark_outline,
+                iconBg: ProfileDesignTokens.surfaceContainerHigh,
+                iconColor: ProfileDesignTokens.tertiary,
+                title: label('saved'),
+                subtitle: AppStrings.tr('saved_subtitle'),
+                onTap: () => openGuide(context, 'saved'),
+              ),
               _buildDivider(),
               _buildMenuItem(
                 icon: Icons.assignment_turned_in_outlined,
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.tertiary,
-                title: 'My Schemes',
-                subtitle: 'Review matches and missing answers',
-                trailingBadge: null,
+                title: AppStrings.tr('my_schemes'),
+                subtitle: AppStrings.tr('eligibility_subtitle'),
+                trailingBadge: AppStrings.tr('check_badge'),
                 onTap: () {
                   if (widget.onOpenMySchemes != null) {
                     widget.onOpenMySchemes!();
@@ -711,15 +795,24 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 icon: Icons.notifications_active_outlined,
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.secondary,
-                title: 'My Reminders',
+                title: AppStrings.tr('my_reminders'),
                 subtitle: _milestones.isNotEmpty
                     ? '${_milestones.length} pending actions & milestones'
-                    : 'Upcoming documents & milestones',
+                    : AppStrings.tr('upcoming_docs_milestones'),
                 trailingBadge: _milestones.isNotEmpty ? '${_milestones.length}' : null,
                 trailingColor: ProfileDesignTokens.secondary,
                 onTap: () {
                   openGuide(context,'reminders').then((_){if(mounted)_fetchReminders();});
                 },
+              ),
+              _buildDivider(),
+              _buildMenuItem(
+                icon: Icons.history_rounded,
+                iconBg: ProfileDesignTokens.surfaceContainerHigh,
+                iconColor: ProfileDesignTokens.primary,
+                title: label('submissions'),
+                subtitle: AppStrings.tr('submissions_subtitle'),
+                onTap: () => openGuide(context, 'submissions'),
               ),
             ],
           ),
@@ -746,7 +839,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 icon: Icons.location_on_outlined,
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.primary,
-                title: 'My State',
+                title: AppStrings.tr('my_state'),
                 trailingBadge: _selectedState,
                 onTap: _showStatePicker,
               ),
@@ -755,7 +848,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 icon: Icons.translate_rounded,
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.primary,
-                title: 'Language',
+                title: AppStrings.tr('language_label'),
                 trailingBadge: _selectedLanguage,
                 onTap: _showLanguagePicker,
               ),
@@ -784,7 +877,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 icon: Icons.help_outline_rounded,
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.onSurfaceVariant,
-                title: 'Help & Support',
+                title: AppStrings.tr('help_support'),
                 onTap: ()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const AuthHelpScreen())),
               ),
               _buildDivider(),
@@ -792,12 +885,12 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 icon: Icons.info_outline_rounded,
                 iconBg: ProfileDesignTokens.surfaceContainerHigh,
                 iconColor: ProfileDesignTokens.onSurfaceVariant,
-                title: 'About Us',
+                title: AppStrings.tr('about_us'),
                 onTap: () {
                   showAboutDialog(
                     context: context,
                     applicationName: 'SchemeSathi',
-                    applicationVersion: '1.0.0',
+                    applicationVersion: '2.4.0',
                     applicationLegalese: 'Made with ♥ for Indian Citizens',
                   );
                 },
@@ -807,7 +900,7 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                 icon: Icons.logout_rounded,
                 iconBg: ProfileDesignTokens.errorContainer,
                 iconColor: ProfileDesignTokens.error,
-                title: 'Logout',
+                title: AppStrings.tr('logout'),
                 titleColor: ProfileDesignTokens.error,
                 trailingColor: ProfileDesignTokens.error,
                 onTap: _handleLogout,

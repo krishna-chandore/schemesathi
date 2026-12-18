@@ -8,6 +8,7 @@ import 'citizen_form/form.dart';
 import 'citizen_form/form_service.dart';
 import 'home/home_page.dart';
 import 'profile/profile_page.dart';
+import 'schemes/guidance.dart';
 import 'schemes/schemes_page.dart';
 
 // ---------------------------------------------------------------------------
@@ -23,6 +24,7 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   bool _isLoading = false;
   bool _isRedirecting = false;
+  bool _profileCheckFailed = false;
 
   @override
   void initState() {
@@ -60,22 +62,26 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _proceedAfterLogin([String? email, String? name]) async {
-    bool hasProfile = false;
-    try {
-      if (email != null && email.isNotEmpty) {
-        hasProfile = await FormService.instance.checkProfile(email);
-      } else {
-        hasProfile = await FormService.instance.isProfileCompletedLocally();
-      }
-    } catch (_) {}
-
+    if (mounted && _profileCheckFailed) {
+      setState(() => _profileCheckFailed = false);
+    }
+    final status = await FormService.instance.checkProfileStatus();
     if (!mounted) return;
 
-    if (hasProfile) {
+    if (status == null) {
+      // Protect returning users from being misclassified on network/server failure (Bug 8I).
+      setState(() {
+        _profileCheckFailed = true;
+        _isRedirecting = false;
+      });
+      return;
+    }
+
+    if (status) {
       // Returning user: go straight to home
       Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false, arguments: name);
     } else {
-      // First-time user: show form
+      // Confirmed no existing profile yet: open setup form
       Navigator.pushNamed(context, '/form', arguments: email);
     }
   }
@@ -156,8 +162,11 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -289,9 +298,13 @@ class _LoginPageState extends State<LoginPage> {
                     const Divider(height: 1, thickness: 1, color: Color(0xFFF1F5F9)),
                     const SizedBox(height: 20),
 
-                    // Google Login Action Button
+                    // Google Login Action Button (Android) or Guest Session Continue (Web)
                     ElevatedButton(
-                      onPressed: _isLoading ? null : _handleGoogleLogin,
+                      onPressed: _isLoading
+                          ? null
+                          : (kIsWeb || !ClerkAuthService.instance.hasValidPublishableKey
+                              ? () => _proceedAfterLogin()
+                              : _handleGoogleLogin),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: const Color(0xFF131B2E),
@@ -331,17 +344,22 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ],
                             )
-                          : const Row(
+                          : Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                GoogleLogo(size: 20),
-                                SizedBox(width: 12),
+                                if (kIsWeb || !ClerkAuthService.instance.hasValidPublishableKey)
+                                  const Icon(Icons.person_outline_rounded, size: 20, color: Color(0xFF3525CD))
+                                else
+                                  const GoogleLogo(size: 20),
+                                const SizedBox(width: 12),
                                 Flexible(
                                   child: Text(
-                                    'Continue with Google (Gmail)',
+                                    kIsWeb || !ClerkAuthService.instance.hasValidPublishableKey
+                                        ? 'Continue with Private Guest Session'
+                                        : 'Continue with Google (Gmail)',
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                       fontFamily: 'Plus Jakarta Sans',
@@ -357,6 +375,41 @@ class _LoginPageState extends State<LoginPage> {
               ),
 
               const SizedBox(height: 24),
+
+              if (_profileCheckFailed) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Could not verify your existing profile over the network. Retry so saved answers are preserved.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF991B1B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => _proceedAfterLogin(
+                          ClerkAuthService.instance.userEmail,
+                          ClerkAuthService.instance.userName,
+                        ),
+                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                        label: const Text('Retry Profile Check'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // Security & Privacy note
               Container(
@@ -408,7 +461,21 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
               ),
+              if (kIsWeb) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'Web preview runs with a private guest session; use the link above if Google Sign-In is disabled on web.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Color(0xFF777587),
+                    fontFamily: 'Plus Jakarta Sans',
+                  ),
+                ),
+              ],
             ],
+          ),
+        ),
           ),
         ),
       ),
@@ -470,7 +537,11 @@ class SchemeSathiApp extends StatelessWidget {
         },
         // Step 6: Schemes Discovery Page
         '/schemes': (context) => const SchemeSathiSchemesPage(),
+        // Direct Documents route (safe deep-link on web)
+        '/documents': (context) => const Guide(section: 'documents'),
       },
+      onUnknownRoute: (_) =>
+          MaterialPageRoute(builder: (_) => const SchemeSathiHomePage()),
     );
   }
 }

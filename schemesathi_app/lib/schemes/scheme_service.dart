@@ -229,4 +229,24 @@ class SchemeService {
     } catch (_) {}
     return null;
   }
+
+  /// Fetches structured rules metadata for an official reviewed scheme from `GET /schemes/{scheme_key}/rules`.
+  /// Returns `null` when a directory listing has no structured rule (HTTP 404/409).
+  Future<Map<String, dynamic>?> fetchSchemeRules(String schemeKey) async {
+    final safeKey = Uri.encodeComponent(schemeKey.trim());
+    if (safeKey.isEmpty) return null;
+    try {
+      final uri = Uri.parse('$baseUrl/schemes/$safeKey/rules');
+      final response = await http.get(uri).timeout(const Duration(seconds: 12));
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map<String, dynamic>) {
+          return decoded;
+        }
+      }
+    } catch (e) {
+      debugPrint('SchemeService.fetchSchemeRules failed: $e');
+    }
+    return null;
+  }
 }
