@@ -10,11 +10,12 @@ Manages:
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pymongo import ASCENDING, ReturnDocument
 
 from eligibility_engine import CitizenProfile
@@ -42,11 +43,11 @@ except Exception:
 # Models
 # --------------------------------------------------------------------------- #
 class UserSyncPayload(BaseModel):
-    clerk_user_id: str = Field(description="Unique Clerk user ID, e.g. user_2nK...")
-    email: Optional[str] = None
-    full_name: Optional[str] = None
-    avatar_url: Optional[str] = None
-    provider: Optional[str] = "google"
+    clerk_user_id: str = Field(max_length=150, description="Unique Clerk user ID, e.g. user_2nK...")
+    email: Optional[str] = Field(default=None, max_length=254)
+    full_name: Optional[str] = Field(default=None, max_length=150)
+    avatar_url: Optional[str] = Field(default=None, max_length=2048)
+    provider: Optional[str] = Field(default="google", max_length=40)
 
 
 class CitizenProfileUpdatePayload(BaseModel):
@@ -99,6 +100,39 @@ class CitizenProfileUpdatePayload(BaseModel):
 
     # App Preferences
     language: Optional[str] = None
+
+    @field_validator("annual_income", "disability_percentage", "household_size", mode="before")
+    @classmethod
+    def _reject_bool_numerics(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Boolean is not valid for numeric profile fields")
+        return value
+
+    @field_validator("annual_income", mode="before")
+    @classmethod
+    def _validate_income_boundary(cls, value):
+        if value is None or isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            if not math.isfinite(float(value)) or float(value) < 0:
+                raise ValueError("annual_income must be a finite non-negative number")
+            return value
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return raw
+            lowered = raw.casefold()
+            if re.fullmatch(r"-\s*[\d,\.]+(?:\s*(?:lakh|lac|l|crore|cr))?", lowered):
+                raise ValueError("annual_income cannot be negative")
+            # Reject malformed purely-numeric comma groupings like '1,2,3'
+            if re.fullmatch(r"(?:₹|rs\.?\s*)?\s*[\d,]+(?:\.\d+)?", lowered):
+                cleaned_num = re.sub(r"^(?:₹|rs\.?\s*)\s*", "", lowered)
+                if "," in cleaned_num and not (
+                    re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", cleaned_num)
+                    or re.fullmatch(r"\d{1,2}(?:,\d{2})*,\d{3}(?:\.\d+)?", cleaned_num)
+                ):
+                    raise ValueError("Malformed income number grouping")
+        return value
 
 
 # Core evaluation fields used to calculate profile completeness
@@ -232,7 +266,7 @@ class UserProfileService:
             profile = profiles_collection.find_one({"clerk_user_id": payload.clerk_user_id})
 
         # Return combined status
-        profile_data = dict(profile)
+        profile_data = cls.sanitize_for_consent(dict(profile))
         if "_id" in profile_data:
             profile_data["_id"] = str(profile_data["_id"])
 
@@ -277,13 +311,50 @@ class UserProfileService:
         if not doc:
             return None
 
-        data = dict(doc)
+        data = cls.sanitize_for_consent(dict(doc))
         if "_id" in data:
             data["_id"] = str(data["_id"])
 
         pct, missing = calculate_profile_completion(data)
         data["profile_completion_percentage"] = pct
         data["missing_core_fields"] = missing
+        return data
+
+    _SENSITIVE_PROFILE_FIELDS = (
+        "social_category",
+        "caste_certificate_status",
+        "community",
+        "pwd_status",
+        "disability_percentage",
+        "minority_status",
+        "income_certificate_status",
+    )
+    _SENSITIVE_ANSWER_RE = re.compile(
+        r"(social_category|caste_certificate|community|pwd|disability|minority|income_certificate)",
+        re.I,
+    )
+
+    @classmethod
+    def sanitize_for_consent(cls, profile_dict: Dict[str, Any]) -> Dict[str, Any]:
+        """Strip retained sensitive answers whenever profile:sensitive_consent is explicitly False."""
+        if not isinstance(profile_dict, dict):
+            return {}
+        data = dict(profile_dict)
+        answers = dict(data.get("scheme_answers") or {})
+        draft = dict(data.get("draft") or {}) if isinstance(data.get("draft"), dict) else None
+        consent_withdrawn = answers.get("profile:sensitive_consent") is False
+        if not consent_withdrawn:
+            return data
+        for f in cls._SENSITIVE_PROFILE_FIELDS:
+            data.pop(f, None)
+            if draft is not None:
+                draft.pop(f, None)
+        for k in list(answers):
+            if k != "profile:sensitive_consent" and cls._SENSITIVE_ANSWER_RE.search(k):
+                answers.pop(k, None)
+        data["scheme_answers"] = answers
+        if draft is not None:
+            data["draft"] = draft
         return data
 
     @classmethod
@@ -321,20 +392,53 @@ class UserProfileService:
 
         set_payload = {**update_dict}
         unset = {}
+        clearable_fields = {
+            "full_name", "dob", "gender", "marital_status", "state", "district",
+            "tehsil", "area_type", "domicile_status", "local_residence_outside",
+            "family_id", "occupation", "study_level", "education_course",
+            "institution_type", "school_or_college_name", "social_category",
+            "caste_certificate_status", "community", "pwd_status",
+            "disability_percentage", "minority_status", "income_certificate_status",
+            "annual_income", "household_size", "documents", "draft", "language",
+        }
+        for field in clearable_fields:
+            if field in payload.model_fields_set and getattr(payload, field) is None:
+                set_payload.pop(field, None)
+                unset[field] = ""
+
         if scheme_answers_update:
             for k, v in scheme_answers_update.items():
                 if v is None:
+                    set_payload.pop(f"scheme_answers.{k}", None)
                     unset[f"scheme_answers.{k}"] = ""
                 else:
+                    unset.pop(f"scheme_answers.{k}", None)
                     set_payload[f"scheme_answers.{k}"] = v
+            if scheme_answers_update.get("profile:sensitive_consent") is False:
+                for sf in cls._SENSITIVE_PROFILE_FIELDS:
+                    set_payload.pop(sf, None)
+                    unset[sf] = ""
 
-        # Fetch current to recompute completion percentage
+        # Fetch current to recompute completion percentage accurately
         current = profiles_collection.find_one(query) or {}
         merged = {**current, **update_dict}
+        for field in list(unset):
+            if "." not in field:
+                merged.pop(field, None)
         if scheme_answers_update:
-            existing_ans = merged.get("scheme_answers") or {}
-            existing_ans.update(scheme_answers_update)
+            existing_ans = dict(merged.get("scheme_answers") or {})
+            for k, v in scheme_answers_update.items():
+                if v is None:
+                    existing_ans.pop(k, None)
+                else:
+                    existing_ans[k] = v
             merged["scheme_answers"] = existing_ans
+        merged = cls.sanitize_for_consent(merged)
+
+        # Ensure zero overlapping $set / $unset paths or parent/child path collisions
+        for k in list(unset):
+            if k in set_payload or k.split(".")[0] in set_payload:
+                unset.pop(k, None)
 
         pct, missing = calculate_profile_completion(merged)
         set_payload["profile_completion_percentage"] = pct
@@ -364,29 +468,31 @@ class UserProfileService:
     @classmethod
     def to_engine_profile(cls, profile_dict: Dict[str, Any]) -> CitizenProfile:
         """Adapts a citizen_profiles document into the engine's CitizenProfile model."""
+        safe = cls.sanitize_for_consent(profile_dict)
         return CitizenProfile(
-            household_size=profile_dict.get("household_size"),
-            full_name=profile_dict.get("full_name"),
-            email=profile_dict.get("email"),
-            dob=profile_dict.get("dob"),
-            gender=profile_dict.get("gender"),
-            marital_status=profile_dict.get("marital_status"),
-            state=profile_dict.get("state"),
-            district=profile_dict.get("district"),
-            tehsil=profile_dict.get("tehsil"),
-            area_type=profile_dict.get("area_type"),
-            domicile_status=profile_dict.get("domicile_status"),
-            occupation=profile_dict.get("occupation"),
-            study_level=profile_dict.get("study_level"),
-            education_course=profile_dict.get("education_course"),
-            institution_type=profile_dict.get("institution_type"),
-            school_or_college_name=profile_dict.get("school_or_college_name"),
-            annual_income=profile_dict.get("annual_income"),
-            social_category=profile_dict.get("social_category"),
-            community=profile_dict.get("community"),
-            pwd_status=profile_dict.get("pwd_status"),
-            disability_percentage=profile_dict.get("disability_percentage"),
-            minority_status=profile_dict.get("minority_status"),
-            documents=profile_dict.get("documents") or [],
-            scheme_answers=profile_dict.get("scheme_answers") or {},
+            household_size=safe.get("household_size"),
+            full_name=safe.get("full_name"),
+            email=safe.get("email"),
+            dob=safe.get("dob"),
+            gender=safe.get("gender"),
+            marital_status=safe.get("marital_status"),
+            state=safe.get("state"),
+            district=safe.get("district"),
+            tehsil=safe.get("tehsil"),
+            area_type=safe.get("area_type"),
+            domicile_status=safe.get("domicile_status"),
+            local_residence_outside=safe.get("local_residence_outside"),
+            occupation=safe.get("occupation"),
+            study_level=safe.get("study_level"),
+            education_course=safe.get("education_course"),
+            institution_type=safe.get("institution_type"),
+            school_or_college_name=safe.get("school_or_college_name"),
+            annual_income=safe.get("annual_income"),
+            social_category=safe.get("social_category"),
+            community=safe.get("community"),
+            pwd_status=safe.get("pwd_status"),
+            disability_percentage=safe.get("disability_percentage"),
+            minority_status=safe.get("minority_status"),
+            documents=safe.get("documents") or [],
+            scheme_answers=safe.get("scheme_answers") or {},
         )

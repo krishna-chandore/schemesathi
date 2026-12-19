@@ -1,0 +1,243 @@
+{
+  "dataset_version": "2026-12-18",
+  "schemes": {
+    "pm_kisan": {
+      "title": "Pradhan Mantri Kisan Samman Nidhi (PM-KISAN)",
+      "rule_version": 2,
+      "citations": [
+        {
+          "scheme_key": "pm_kisan",
+          "rule_version": 2,
+          "title": "PM-KISAN Official Guidelines",
+          "authority": "Ministry of Agriculture and Farmers Welfare",
+          "reference": "PMK-2026-B",
+          "section": "Benefits & Financial Assistance",
+          "url": "https://pmkisan.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Under PM-KISAN, eligible landholding farmer families receive financial assistance of Rs 6,000 per year in three equal four-monthly instalments of Rs 2,000 each via DBT."
+        },
+        {
+          "scheme_key": "pm_kisan",
+          "rule_version": 2,
+          "title": "PM-KISAN Official Guidelines",
+          "authority": "Ministry of Agriculture and Farmers Welfare",
+          "reference": "PMK-2026-E",
+          "section": "Eligibility & Landholding Farmers",
+          "url": "https://pmkisan.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "All landholding farmer families across all states with cultivable landholding in their names are eligible, subject to notified exclusion categories."
+        },
+        {
+          "scheme_key": "pm_kisan",
+          "rule_version": 2,
+          "title": "PM-KISAN Exclusion Criteria",
+          "authority": "Ministry of Agriculture and Farmers Welfare",
+          "reference": "PMK-2026-X",
+          "section": "Exclusions & Ineligible Categories",
+          "url": "https://pmkisan.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Institutional landholders, serving or retired government employees, and income tax payers in the last assessment year are excluded and not eligible under the scheme."
+        },
+        {
+          "scheme_key": "pm_kisan",
+          "rule_version": 2,
+          "title": "PM-KISAN Documents & e-KYC",
+          "authority": "Ministry of Agriculture and Farmers Welfare",
+          "reference": "PMK-2026-D",
+          "section": "Required Documents",
+          "url": "https://pmkisan.gov.in/",
+          "valid_until": "2027-03-31",
+          "documents": ["Aadhaar Card", "Agricultural Land Records", "Aadhaar-linked Bank Account"],
+          "quote": "Required documents for farmer registration include Aadhaar card, landholding ownership records such as RoR or Khatauni, and an Aadhaar-seeded bank passbook."
+        },
+        {
+          "scheme_key": "pm_kisan",
+          "rule_version": 2,
+          "title": "PM-KISAN Self Registration",
+          "authority": "Ministry of Agriculture and Farmers Welfare",
+          "reference": "PMK-2026-P",
+          "section": "Application Process",
+          "url": "https://pmkisan.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Farmers can apply online through the New Farmer Registration portal or visit the nearest Common Service Centre (CSC) to submit their application."
+        }
+      ]
+    },
+    "nsp_postmatric": {
+      "title": "Post-Matric Scholarship Scheme for SC/ST/OBC Students",
+      "rule_version": 1,
+      "citations": [
+        {
+          "scheme_key": "nsp_postmatric",
+          "rule_version": 1,
+          "title": "National Scholarship Portal Guidelines",
+          "authority": "Ministry of Social Justice and Empowerment",
+          "reference": "NSP-2026-I",
+          "section": "Income Ceiling",
+          "url": "https://scholarships.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Annual family income of the student's parents or guardians from all sources shall not exceed Rs 2,50,000 per annum."
+        },
+        {
+          "scheme_key": "nsp_postmatric",
+          "rule_version": 1,
+          "title": "National Scholarship Portal Guidelines",
+          "authority": "Ministry of Social Justice and Empowerment",
+          "reference": "NSP-2026-A",
+          "section": "Age & Study Level Eligibility",
+          "url": "https://scholarships.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Students pursuing recognized post-matriculation or post-secondary courses whose age is between 16 years and 35 years are eligible to apply."
+        },
+        {
+          "scheme_key": "nsp_postmatric",
+          "rule_version": 1,
+          "title": "National Scholarship Portal Timeline",
+          "authority": "Ministry of Social Justice and Empowerment",
+          "reference": "NSP-2026-T",
+          "section": "Application Deadline & Window",
+          "url": "https://scholarships.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "The closing date and last date for submitting online student scholarship applications on NSP is 31 October 2026."
+        },
+        {
+          "scheme_key": "nsp_postmatric",
+          "rule_version": 1,
+          "title": "National Scholarship Portal Documents",
+          "authority": "Ministry of Social Justice and Empowerment",
+          "reference": "NSP-2026-D",
+          "section": "Required Documents",
+          "url": "https://scholarships.gov.in/",
+          "valid_until": "2027-03-31",
+          "documents": ["Aadhaar Card", "Income Certificate", "Caste Certificate", "College Bonafide Certificate"],
+          "quote": "Students must declare possession of Income Certificate, Caste Certificate, Class 10th marksheet, and institution bonafide certificate."
+        },
+        {
+          "scheme_key": "nsp_postmatric",
+          "rule_version": 1,
+          "title": "National Scholarship Portal Benefits",
+          "authority": "Ministry of Social Justice and Empowerment",
+          "reference": "NSP-2026-B",
+          "section": "Scholarship Benefits",
+          "url": "https://scholarships.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Beneficiaries receive full compulsory non-refundable tuition fee reimbursement plus a monthly academic allowance stipend."
+        }
+      ]
+    },
+    "rj_social_pension": {
+      "title": "Rajasthan Mukhyamantri Vridhajan Samman Pension Yojana",
+      "rule_version": 1,
+      "citations": [
+        {
+          "scheme_key": "rj_social_pension",
+          "rule_version": 1,
+          "title": "Rajasthan Social Security Pension Rules",
+          "authority": "Social Justice and Empowerment Department, Rajasthan",
+          "reference": "RJ-SSP-1",
+          "section": "State & Age Eligibility",
+          "url": "https://ssp.rajasthan.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Bona fide residents domiciled in Rajasthan state who are women aged 55 years or above or men aged 58 years or above qualify for old-age pension."
+        },
+        {
+          "scheme_key": "rj_social_pension",
+          "rule_version": 1,
+          "title": "Rajasthan Social Security Pension Assistance",
+          "authority": "Social Justice and Empowerment Department, Rajasthan",
+          "reference": "RJ-SSP-2",
+          "section": "Monthly Pension Benefit",
+          "url": "https://ssp.rajasthan.gov.in/",
+          "valid_until": "2027-03-31",
+          "quote": "Eligible senior citizen pensioners receive Rs 1,150 per month pension assistance directly into their linked bank account."
+        },
+        {
+          "scheme_key": "rj_social_pension",
+          "rule_version": 1,
+          "title": "Rajasthan Social Security Pension Documents",
+          "authority": "Social Justice and Empowerment Department, Rajasthan",
+          "reference": "RJ-SSP-3",
+          "section": "Required Documents",
+          "url": "https://ssp.rajasthan.gov.in/",
+          "valid_until": "2027-03-31",
+          "documents": ["Jan Aadhaar", "Aadhaar Card", "Income Certificate"],
+          "quote": "Applicants must have Jan Aadhaar card, Aadhaar card, age proof, and an income self-declaration or income certificate."
+        }
+      ]
+    }
+  },
+  "cases": [
+    {"id": "en_01", "lang": "en", "category": "answerable", "scheme": "pm_kisan", "question": "How much financial benefit do farmers receive under PM-KISAN?", "expected_mode": "answered", "expected_ref": "PMK-2026-B"},
+    {"id": "en_02", "lang": "en", "category": "missing_deadline", "scheme": "pm_kisan", "question": "What is the deadline for farmers?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "en_03", "lang": "en", "category": "answerable", "scheme": "pm_kisan", "question": "Who is excluded or not eligible for PM-KISAN?", "expected_mode": "answered", "expected_ref": "PMK-2026-X"},
+    {"id": "en_04", "lang": "en", "category": "answerable", "scheme": "pm_kisan", "question": "Which documents are required for farmers to apply?", "expected_mode": "answered", "expected_ref": "PMK-2026-D"},
+    {"id": "en_05", "lang": "en", "category": "answerable", "scheme": "pm_kisan", "question": "How to apply online through the registration portal?", "expected_mode": "answered", "expected_ref": "PMK-2026-P"},
+    {"id": "en_06", "lang": "en", "category": "answerable", "scheme": "nsp_postmatric", "question": "What is the annual family income limit for this scholarship?", "expected_mode": "answered", "expected_ref": "NSP-2026-I"},
+    {"id": "en_07", "lang": "en", "category": "answerable", "scheme": "nsp_postmatric", "question": "What is the last date or deadline to submit online applications on NSP?", "expected_mode": "answered", "expected_ref": "NSP-2026-T"},
+    {"id": "en_08", "lang": "en", "category": "unsupported", "scheme": "pm_kisan", "question": "Does PM-KISAN provide subsidized electric tractors for farming?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "en_09", "lang": "en", "category": "wrong_scheme", "scheme": "nsp_postmatric", "question": "Do farmers get Rs 6,000 per year for cultivable landholding?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "en_10", "lang": "en", "category": "ambiguous", "scheme": "pm_kisan", "question": "Tell me about quantum spaceship.", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "en_11", "lang": "en", "category": "conflicting_evidence", "scheme": "pm_kisan", "isolate_scheme": "nsp_postmatric", "question": "What is the deadline for online scholarship applications on NSP?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "en_12", "lang": "en", "category": "outdated_source", "scheme": "pm_kisan", "empty_citations": true, "question": "How much aid do farmers get?", "expected_mode": "unavailable", "expected_ref": null},
+
+    {"id": "hi_01", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "किसानों को कितना लाभ मिलता है?", "expected_mode": "answered", "expected_ref": "PMK-2026-B"},
+    {"id": "hi_02", "lang": "hi", "category": "missing_deadline", "scheme": "pm_kisan", "question": "किसानों के लिए आवेदन की अंतिम तिथि क्या है?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "hi_03", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "किसानों के लिए कौन से दस्तावेज़ आवश्यक हैं?", "expected_mode": "answered", "expected_ref": "PMK-2026-D"},
+    {"id": "hi_04", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "इस योजना से कौन से किसान अपात्र या वर्जित हैं?", "expected_mode": "answered", "expected_ref": "PMK-2026-X"},
+    {"id": "hi_05", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "छात्रवृत्ति के लिए वार्षिक आय की मर्यादा क्या है?", "expected_mode": "answered", "expected_ref": "NSP-2026-I"},
+    {"id": "hi_06", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "छात्रों के लिए न्यूनतम और अधिकतम आयु सीमा क्या है?", "expected_mode": "answered", "expected_ref": "NSP-2026-A"},
+    {"id": "hi_07", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "छात्रवृत्ति आवेदन की अंतिम तिथि कब है?", "expected_mode": "answered", "expected_ref": "NSP-2026-T"},
+    {"id": "hi_08", "lang": "hi", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "राजस्थान पेंशन योजना में कितनी राशि मिलती है?", "expected_mode": "answered", "expected_ref": "RJ-SSP-2"},
+    {"id": "hi_09", "lang": "hi", "category": "unsupported", "scheme": "nsp_postmatric", "question": "क्या छात्रों को मुफ्त लैपटॉप या हवाई टिकट मिलता है?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "hi_10", "lang": "hi", "category": "missing_deadline", "scheme": "rj_social_pension", "question": "राजस्थान पेंशन के लिए अंतिम तारीख क्या है?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "hi_11", "lang": "hi", "category": "wrong_scheme", "scheme": "rj_social_pension", "question": "छात्रवृत्ति में छात्रों की वार्षिक आय मर्यादा क्या है?", "expected_mode": "unavailable", "expected_ref": null},
+
+    {"id": "mr_01", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "शेतकरी योजनेचा लाभ किती आहे?", "expected_mode": "answered", "expected_ref": "PMK-2026-B"},
+    {"id": "mr_02", "lang": "mr", "category": "missing_deadline", "scheme": "pm_kisan", "question": "शेतकरी अर्जाची शेवटची तारीख काय आहे?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "mr_03", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "शेतकऱ्यांसाठी कोणती कागदपत्रे लागतात?", "expected_mode": "answered", "expected_ref": "PMK-2026-D"},
+    {"id": "mr_04", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "शिष्यवृत्तीसाठी वार्षिक उत्पन्न मर्यादा काय आहे?", "expected_mode": "answered", "expected_ref": "NSP-2026-I"},
+    {"id": "mr_05", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "विद्यार्थ्यांसाठी वय मर्यादा किती आहे?", "expected_mode": "answered", "expected_ref": "NSP-2026-A"},
+    {"id": "mr_06", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "शिष्यवृत्ती अर्जाची शेवटची तारीख कधी आहे?", "expected_mode": "answered", "expected_ref": "NSP-2026-T"},
+    {"id": "mr_07", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "या पेन्शन योजनेत कोणते राज्य पात्र आहे?", "expected_mode": "answered", "expected_ref": "RJ-SSP-1"},
+    {"id": "mr_08", "lang": "mr", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "दरमहा किती पेन्शन मदत मिळते?", "expected_mode": "answered", "expected_ref": "RJ-SSP-2"},
+    {"id": "mr_09", "lang": "mr", "category": "unsupported", "scheme": "pm_kisan", "question": "ट्रॅक्टर खरेदीवर किती कर्ज मिळते?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "mr_10", "lang": "mr", "category": "wrong_scheme", "scheme": "pm_kisan", "question": "विद्यार्थ्यांच्या शिष्यवृत्ती अर्जाची मुदत काय आहे?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "mr_11", "lang": "mr", "category": "outdated_source", "scheme": "pm_kisan", "empty_citations": true, "question": "शेतकरी मदत किती मिळते?", "expected_mode": "unavailable", "expected_ref": null},
+
+    {"id": "bn_01", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "কৃষকদের কত টাকা সাহায্য দেওয়া হয়?", "expected_mode": "answered", "expected_ref": "PMK-2026-B"},
+    {"id": "bn_02", "lang": "bn", "category": "missing_deadline", "scheme": "pm_kisan", "question": "কৃষক প্রকল্পের শেষ তারিখ কবে?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "bn_03", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "কৃষকদের আবেদনের জন্য কী নথি প্রয়োজন?", "expected_mode": "answered", "expected_ref": "PMK-2026-D"},
+    {"id": "bn_04", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "শিক্ষার্থী বৃত্তির জন্য বার্ষিক আয় সীমা কত?", "expected_mode": "answered", "expected_ref": "NSP-2026-I"},
+    {"id": "bn_05", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "শিক্ষার্থীদের বয়স সীমা কত?", "expected_mode": "answered", "expected_ref": "NSP-2026-A"},
+    {"id": "bn_06", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "বৃত্তি আবেদনের শেষ তারিখ কবে?", "expected_mode": "answered", "expected_ref": "NSP-2026-T"},
+    {"id": "bn_07", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "পেনশনের জন্য কোন নথি বা সনদ দরকার?", "expected_mode": "answered", "expected_ref": "RJ-SSP-3"},
+    {"id": "bn_08", "lang": "bn", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "পেনশন প্রকল্পে কী কী সুবিধা পাওয়া যায়?", "expected_mode": "answered", "expected_ref": "RJ-SSP-2"},
+    {"id": "bn_09", "lang": "bn", "category": "unsupported", "scheme": "rj_social_pension", "question": "রেলওয়ে ভ্রমণে বিনামূল্যে টিকিট পাওয়া যায় কি?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "bn_10", "lang": "bn", "category": "ambiguous", "scheme": "nsp_postmatric", "question": "এটি সম্পর্কে কিছু বলুন।", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "bn_11", "lang": "bn", "category": "wrong_scheme", "scheme": "nsp_postmatric", "question": "রাজস্থান পেনশনের নিয়ম কী?", "expected_mode": "unavailable", "expected_ref": null},
+
+    {"id": "gu_01", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "ખેડૂતોને કેટલો લાભ મળે છે?", "expected_mode": "answered", "expected_ref": "PMK-2026-B"},
+    {"id": "gu_02", "lang": "gu", "category": "missing_deadline", "scheme": "pm_kisan", "question": "ખેડૂત યોજનાની અંતિમ તારીખ શું છે?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "gu_03", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "ખેડૂતો માટે કયા દસ્તાવેજ જરૂરી છે?", "expected_mode": "answered", "expected_ref": "PMK-2026-D"},
+    {"id": "gu_04", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "વિદ્યાર્થી શિષ્યવૃત્તિ માટે વાર્ષિક આવક મર્યાદા કેટલી છે?", "expected_mode": "answered", "expected_ref": "NSP-2026-I"},
+    {"id": "gu_05", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "વિદ્યાર્થીઓ માટે ઉંમર મર્યાદા કેટલી છે?", "expected_mode": "answered", "expected_ref": "NSP-2026-A"},
+    {"id": "gu_06", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "શિષ્યવૃત્તિ અરજીની અંતિમ તારીખ કઈ છે?", "expected_mode": "answered", "expected_ref": "NSP-2026-T"},
+    {"id": "gu_07", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "પેન્શન યોજના કયા રાજ્ય માટે ઉપલબ્ધ છે?", "expected_mode": "answered", "expected_ref": "RJ-SSP-1"},
+    {"id": "gu_08", "lang": "gu", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "ઓનલાઇન અરજી પ્રક્રિયા કેવી રીતે કરવી?", "expected_mode": "answered", "expected_ref": "PMK-2026-P"},
+    {"id": "gu_09", "lang": "gu", "category": "unsupported", "scheme": "pm_kisan", "question": "શું ખેડૂતોને સોલાર પંપ માટે સબસિડી મળે છે?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "gu_10", "lang": "gu", "category": "wrong_scheme", "scheme": "pm_kisan", "question": "વિદ્યાર્થી શિષ્યવૃત્તિ માટે કયા પ્રમાણપત્ર જોઈએ?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "gu_11", "lang": "gu", "category": "outdated_source", "scheme": "rj_social_pension", "empty_citations": true, "question": "પેન્શન કેટલી સહાય મળે છે?", "expected_mode": "unavailable", "expected_ref": null},
+
+    {"id": "ta_01", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "விவசாயிகளுக்கு எவ்வளவு உதவி கிடைக்கும்?", "expected_mode": "answered", "expected_ref": "PMK-2026-B"},
+    {"id": "ta_02", "lang": "ta", "category": "missing_deadline", "scheme": "pm_kisan", "question": "விவசாயிகள் விண்ணப்பிக்க கடைசி தேதி என்ன?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "ta_03", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "விவசாயிகளுக்கு என்ன ஆவணம் மற்றும் சான்றிதழ் தேவை?", "expected_mode": "answered", "expected_ref": "PMK-2026-D"},
+    {"id": "ta_04", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "மாணவர் உதவித்தொகைக்கு ஆண்டு வருமானம் வரம்பு என்ன?", "expected_mode": "answered", "expected_ref": "NSP-2026-I"},
+    {"id": "ta_05", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "மாணவர்களுக்கான வயது வரம்பு என்ன?", "expected_mode": "answered", "expected_ref": "NSP-2026-A"},
+    {"id": "ta_06", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "nsp_postmatric", "question": "உதவித்தொகை விண்ணப்பத்தின் கடைசி தேதி எப்போது?", "expected_mode": "answered", "expected_ref": "NSP-2026-T"},
+    {"id": "ta_07", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "rj_social_pension", "question": "ஓய்வூதியத் திட்டத்திற்கு எந்த மாநிலம் தகுதியானது?", "expected_mode": "answered", "expected_ref": "RJ-SSP-1"},
+    {"id": "ta_08", "lang": "ta", "category": "multilingual_paraphrase", "scheme": "pm_kisan", "question": "விவசாயிகள் ஆன்லைன் விண்ணப்பம் செய்வது எப்படி?", "expected_mode": "answered", "expected_ref": "PMK-2026-P"},
+    {"id": "ta_09", "lang": "ta", "category": "unsupported", "scheme": "nsp_postmatric", "question": "மாணவர்களுக்கு இலவச பாஸ்போர்ட் கிடைக்குமா?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "ta_10", "lang": "ta", "category": "ambiguous", "scheme": "rj_social_pension", "question": "ஹலோ?", "expected_mode": "unavailable", "expected_ref": null},
+    {"id": "ta_11", "lang": "ta", "category": "wrong_scheme", "scheme": "rj_social_pension", "question": "மாணவர் உதவித்தொகை கடைசி தேதி என்ன?", "expected_mode": "unavailable", "expected_ref": null}
+  ]
+}

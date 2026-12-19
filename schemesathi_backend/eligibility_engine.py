@@ -8,9 +8,12 @@ active vs application-open distinctions, rule verification, and LLM extraction a
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import math
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from enum import Enum
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 from pydantic import BaseModel, Field, field_validator
@@ -72,6 +75,8 @@ class Criterion(BaseModel):
     # Value constraints
     min_value: Optional[float] = None
     max_value: Optional[float] = None
+    min_exclusive: bool = False
+    max_exclusive: bool = False
     nearest_birthday_upper_bound: bool = False
     allowed_values: Optional[List[str]] = None
     excluded_values: Optional[List[str]] = None
@@ -105,7 +110,12 @@ class DocumentRequirement(BaseModel):
 
 class ExtractionMetadata(BaseModel):
     llm_model: Optional[str] = None
-    llm_version: Optional[str] = "2026-v1"
+    llm_version: Optional[str] = "2026-v2"
+    llm_used: bool = False
+    llm_extracted_fields: List[str] = Field(default_factory=list)
+    reprocess_attempts: int = 0
+    reprocessed_at: Optional[datetime] = None
+    reprocess_reason: Optional[str] = None
     extracted_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     confidence_score: float = 1.0  # 0.0 to 1.0
     warnings: List[str] = Field(default_factory=list)
@@ -162,8 +172,9 @@ class CitizenProfile(BaseModel):
     state: Optional[str] = None
     district: Optional[str] = None
     tehsil: Optional[str] = None
-    area_type: Optional[str] = None  # rural / urban
+    area_type: Optional[str] = None  # rural / urban / peri_urban
     domicile_status: Optional[str] = None  # yes / in_progress / no
+    local_residence_outside: Optional[bool] = None
     
     # Occupation & Education
     occupation: Optional[str] = None
@@ -172,7 +183,7 @@ class CitizenProfile(BaseModel):
     institution_type: Optional[str] = None
     school_or_college_name: Optional[str] = None
     
-    household_size: Optional[int] = None
+    household_size: Optional[int] = Field(None, ge=1)
     # Financial & Social
     annual_income: Optional[Union[float, int, str]] = None
     social_category: Optional[str] = None  # General / OBC / SC / ST / EWS
@@ -186,6 +197,13 @@ class CitizenProfile(BaseModel):
     
     # Scheme-specific answered questions: { question_or_rule_id: answer }
     scheme_answers: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("annual_income", mode="before")
+    @classmethod
+    def reject_bool_income(cls, value):
+        if isinstance(value, bool):
+            return None
+        return value
 
     @field_validator("state", "district", "gender", "occupation", "social_category", "pwd_status",
                      "minority_status", "community", "area_type", "study_level", "education_course")
@@ -207,46 +225,60 @@ class CitizenProfile(BaseModel):
         return None
 
     def calculate_age(self) -> Optional[int]:
-        if self.age is not None:
-            return self.age
         dob = self.birth_date()
-        today = date.today()
+        today = _today_ist()
         if dob and dob <= today:
             return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
-        if self.dob and re.fullmatch(r"\d{1,3}", self.dob):
-            return int(self.dob)
+        if self.dob and re.fullmatch(r"\d{1,3}", self.dob.strip()):
+            return int(self.dob.strip())
+        if self.age is not None:
+            return self.age
         return None
 
     def get_parsed_income(self) -> Optional[float]:
         """Extract numeric annual income from number or string like '₹2,50,000' or '2.5 Lakh'."""
-        if self.annual_income is None:
+        if self.annual_income is None or isinstance(self.annual_income, bool):
             return None
         if isinstance(self.annual_income, (int, float)):
-            return float(self.annual_income) if 0 <= self.annual_income < float("inf") else None
-        
-        raw = str(self.annual_income).strip().lower()
+            val = float(self.annual_income)
+            return val if math.isfinite(val) and val >= 0 else None
+
+        raw = str(self.annual_income).strip().casefold()
         if not re.fullmatch(r"(?:₹|rs\.?\s*)?\s*[\d,]+(?:\.\d+)?\s*(?:lakh|lac|l|crore|cr)?", raw):
             return None
-        
-        # Check Lakh / Cr notations
-        lakh_match = re.search(r"([\d\.]+)\s*(?:lakh|lac|l)", raw)
+
+        # Check Lakh / Cr notations (reject mixed comma-thousand values like '1,25,000 Lakh')
+        lakh_match = re.search(r"([\d,]+(?:\.\d+)?)\s*(?:lakh|lac|l)$", raw)
         if lakh_match:
+            if "," in lakh_match.group(1):
+                return None
             try:
-                return float(lakh_match.group(1)) * 100000.0
+                val = float(lakh_match.group(1)) * 100000.0
+                return val if math.isfinite(val) and val >= 0 else None
             except ValueError:
-                pass
-        
-        cr_match = re.search(r"([\d\.]+)\s*(?:crore|cr)", raw)
+                return None
+
+        cr_match = re.search(r"([\d,]+(?:\.\d+)?)\s*(?:crore|cr)$", raw)
         if cr_match:
+            if "," in cr_match.group(1):
+                return None
             try:
-                return float(cr_match.group(1)) * 10000000.0
+                val = float(cr_match.group(1)) * 10000000.0
+                return val if math.isfinite(val) and val >= 0 else None
             except ValueError:
-                pass
-        
-        # Strip currency symbols and commas
-        clean = re.sub(r"[^\d\.]", "", raw)
+                return None
+
+        num_str = re.sub(r"^(?:₹|rs\.?\s*)\s*", "", raw).strip()
+        # Reject malformed comma groupings such as '1,2,3' or '12,34'
+        if "," in num_str and not (
+            re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", num_str)
+            or re.fullmatch(r"\d{1,2}(?:,\d{2})*,\d{3}(?:\.\d+)?", num_str)
+        ):
+            return None
+        clean = num_str.replace(",", "")
         try:
-            return float(clean)
+            val = float(clean)
+            return val if math.isfinite(val) and val >= 0 else None
         except ValueError:
             return None
 
@@ -293,14 +325,75 @@ class EvaluationResult(BaseModel):
 # --------------------------------------------------------------------------- #
 # Helpers for Matching Conditions
 # --------------------------------------------------------------------------- #
+_REAL_DATE = date
+
+
+def _today_ist() -> date:
+    """Return IST date cleanly unless tests patched module `date`."""
+    if date is not _REAL_DATE:
+        return date.today()
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
 def _norm(text: Any) -> str:
     if text is None:
         return ""
     return re.sub(r"\s+", " ", str(text)).strip().casefold()
 
 
+def _meets_numeric_bounds(number: float, c: Criterion) -> bool:
+    if c.min_value is not None:
+        if number <= c.min_value if c.min_exclusive else number < c.min_value:
+            return False
+    if c.max_value is not None:
+        if number >= c.max_value if c.max_exclusive else number > c.max_value:
+            return False
+    return True
+
+
+def _norm_for_field(val: Any, cond_type: ConditionType) -> str:
+    normed = _norm(val)
+    if cond_type == ConditionType.STATE:
+        return normed.removesuffix(" (nct)")
+    if cond_type == ConditionType.GENDER and normed == "women":
+        return "female"
+    return normed
+
+
+_DOC_ALIAS_GROUPS = (
+    ("aadhaar card", "aadhaar card (uidai)"),
+    ("pan card", "permanent account number (pan) card"),
+    ("voter id card", "voter id card (epic)"),
+    ("driving licence", "driving licence (dl)"),
+    ("ration card", "ration card (nfsa or state pds)"),
+    ("domicile certificate", "state domicile / resident certificate", "domicile / resident certificate"),
+    ("aadhaar-linked bank account", "aadhaar-seeded bank account", "aadhaar-linked bank account status"),
+    ("income certificate", "annual income certificate"),
+    ("bpl card", "below poverty line (bpl) card"),
+    ("caste certificate", "digital caste certificate (sc/st/obc)"),
+    ("obc non-creamy layer certificate", "obc non-creamy layer (ncl) certificate"),
+    ("college bonafide certificate", "college bonafide / enrolment certificate"),
+    ("ayushman bharat card", "ayushman bharat (pm-jay) card"),
+    ("udid card", "unique disability id (udid) card"),
+    ("e-shram registration", "e-shram universal account number (uan)"),
+    ("digilocker account", "digilocker verified account"),
+)
+
+_DOC_CANONICAL_MAP = {
+    alias: group[0]
+    for group in _DOC_ALIAS_GROUPS
+    for alias in group
+}
+
+
+def _canonical_doc(name: str) -> str:
+    n = _norm(name)
+    return _DOC_CANONICAL_MAP.get(n, n)
+
+
 def _is_doc_present(doc_name: str, citizen_docs: Sequence[str]) -> bool:
-    return bool(_norm(doc_name)) and _norm(doc_name) in {_norm(d) for d in citizen_docs}
+    target = _canonical_doc(doc_name)
+    return bool(target) and target in {_canonical_doc(d) for d in citizen_docs}
 
 
 # --------------------------------------------------------------------------- #
@@ -329,7 +422,7 @@ class EligibilityEngine:
         # Rule 1: Expiry & Inactivity Check
         # "Expired or inactive schemes: Never recommend them as currently active."
         # ------------------------------------------------------------------- #
-        now_date_str = date.today().isoformat()
+        now_date_str = _today_ist().isoformat()
         is_expired = False
         if scheme.official_expiry_date and scheme.expiry_verified:
             if scheme.official_expiry_date < now_date_str:
@@ -529,7 +622,7 @@ class EligibilityEngine:
             if t == ConditionType.DOCUMENTS:
                 # Document criteria require an explicit answer, never infer from possession.
                 value = answer
-            if value is None or _norm(value) in ("", "unknown", "not provided", "not sure", "prefer not to disclose", "peri_urban"):
+            if value is None or _norm(value) in ("", "unknown", "not provided", "not sure", "prefer not to disclose"):
                 return unknown()
             ok = True
             if t == ConditionType.DATE:
@@ -545,13 +638,13 @@ class EligibilityEngine:
                     return unknown()
                 if not math.isfinite(number):
                     return unknown()
-                ok &= (c.min_value is None or number >= c.min_value) and (c.max_value is None or number <= c.max_value)
+                ok &= _meets_numeric_bounds(number, c)
             if c.allowed_values:
-                ok &= _norm(value) in map(_norm, c.allowed_values)
+                ok &= _norm_for_field(value, t) in (_norm_for_field(v, t) for v in c.allowed_values)
             if c.excluded_values:
-                ok &= _norm(value) not in map(_norm, c.excluded_values)
+                ok &= _norm_for_field(value, t) not in (_norm_for_field(v, t) for v in c.excluded_values)
             if c.exact_value is not None:
-                ok &= _norm(value) == _norm(c.exact_value)
+                ok &= _norm_for_field(value, t) == _norm_for_field(c.exact_value, t)
             if not (c.allowed_values or c.excluded_values or c.min_date or c.max_date) and all(
                     v is None for v in [c.min_value, c.max_value, c.exact_value]):
                 if _norm(value) not in ("true", "yes", "1", "false", "no", "0"):
@@ -569,18 +662,19 @@ class EligibilityEngine:
                 )
                 return EvaluationStatus.NEEDS_MORE_INFORMATION, "", item, None
             
-            if c.min_value is not None and age < c.min_value:
+            if c.min_value is not None and (age <= c.min_value if c.min_exclusive else age < c.min_value):
+                rel = "at least" if not c.min_exclusive else "strictly above"
                 return (
                     EvaluationStatus.INELIGIBLE,
-                    f"Age {age} is below minimum requirement of {int(c.min_value)} years ({c.description})",
+                    f"Age {age} does not meet {rel} {int(c.min_value)} years ({c.description})",
                     None,
                     None,
                 )
-            if c.nearest_birthday_upper_bound and age == c.max_value:
+            if c.nearest_birthday_upper_bound and age == c.max_value and not c.max_exclusive:
                 # Some policies use completed years for entry but the nearest
                 # birthday for the upper age. An age in years alone is ambiguous.
                 dob = p.birth_date()
-                today = date.today()
+                today = _today_ist()
                 try:
                     last = dob.replace(year=dob.year + age)
                     upcoming = last.replace(year=last.year + 1)
@@ -592,10 +686,11 @@ class EligibilityEngine:
                         question="Provide a full birth date (YYYY-MM-DD) or confirm the age boundary with the provider."), None
                 if upcoming - today < today - last:
                     return E.INELIGIBLE, f"Nearest birthday exceeds the age limit ({c.description})", None, None
-            if c.max_value is not None and age > c.max_value:
+            if c.max_value is not None and (age >= c.max_value if c.max_exclusive else age > c.max_value):
+                rel = "strictly below" if c.max_exclusive else "maximum limit of"
                 return (
                     EvaluationStatus.INELIGIBLE,
-                    f"Age {age} exceeds maximum limit of {int(c.max_value)} years ({c.description})",
+                    f"Age {age} exceeds {rel} {int(c.max_value)} years ({c.description})",
                     None,
                     None,
                 )
@@ -666,17 +761,19 @@ class EligibilityEngine:
                 )
                 return EvaluationStatus.NEEDS_MORE_INFORMATION, "", item, None
             
-            if c.max_value is not None and income > c.max_value:
+            if c.max_value is not None and (income >= c.max_value if c.max_exclusive else income > c.max_value):
+                cmp_txt = "at or above strict ceiling" if c.max_exclusive else "exceeds maximum threshold"
                 return (
                     EvaluationStatus.INELIGIBLE,
-                    f"Annual income (₹{int(income):,}) exceeds maximum threshold of ₹{int(c.max_value):,} ({c.description})",
+                    f"Annual income (₹{int(income):,}) {cmp_txt} of ₹{int(c.max_value):,} ({c.description})",
                     None,
                     None,
                 )
-            if c.min_value is not None and income < c.min_value:
+            if c.min_value is not None and (income <= c.min_value if c.min_exclusive else income < c.min_value):
+                cmp_txt = "at or below strict floor" if c.min_exclusive else "is below required minimum"
                 return (
                     EvaluationStatus.INELIGIBLE,
-                    f"Annual income (₹{int(income):,}) is below required minimum of ₹{int(c.min_value):,}",
+                    f"Annual income (₹{int(income):,}) {cmp_txt} of ₹{int(c.min_value):,}",
                     None,
                     None,
                 )
@@ -715,6 +812,8 @@ class EligibilityEngine:
             # Check custom scheme answers first (e.g. specialized course/institution question)
             ans = p.scheme_answers.get(c.rule_id) or p.scheme_answers.get(c.field_name)
             allowed = [_norm(x) for x in (c.allowed_values or [])]
+            if not allowed or "any" in allowed or "all" in allowed:
+                return EvaluationStatus.ELIGIBLE, "No education restriction", None, None
             
             if c.field_name == "institution":
                 inst = ans or p.school_or_college_name or p.institution_type
@@ -729,18 +828,24 @@ class EligibilityEngine:
                     return EvaluationStatus.ELIGIBLE, f"Institution requirement met: {inst}", None, None
                 return EvaluationStatus.INELIGIBLE, f"Institution '{inst}' does not meet requirement: {c.description}", None, None
             
-            # General course / study level
-            val = ans or p.education_course or p.study_level
-            if not val:
-                q = c.question or f"What course or education qualification are you currently enrolled in?"
+            # General course / study level (check both education_course & study_level without losing matches)
+            candidate_vals = [ans] if ans else [v for v in (p.education_course, p.study_level) if v]
+            if not candidate_vals:
+                q = c.question or "What course or education qualification are you currently enrolled in?"
                 item = MissingInfoItem(
                     rule_id=c.rule_id, field_name="education_course", question=q, description=c.description
                 )
                 return EvaluationStatus.NEEDS_MORE_INFORMATION, "", item, None
-            
-            norm_val = _norm(val)
-            if norm_val in allowed:
-                return EvaluationStatus.ELIGIBLE, f"Education qualification '{val}' matches requirement", None, None
+
+            for candidate in candidate_vals:
+                if _norm(candidate) in allowed:
+                    return EvaluationStatus.ELIGIBLE, f"Education qualification '{candidate}' matches requirement", None, None
+            if any(_norm(candidate) in ("other", "specify", "partial", "ambiguous") for candidate in candidate_vals):
+                q = c.question or f"Please clarify your education level or course for: {c.description}"
+                return EvaluationStatus.NEEDS_MORE_INFORMATION, "", MissingInfoItem(
+                    rule_id=c.rule_id, field_name="education_course", question=q, description=c.description
+                ), None
+            val = candidate_vals[0]
             return (
                 EvaluationStatus.INELIGIBLE,
                 f"Education qualification '{val}' does not match required: {', '.join(c.allowed_values or [c.description])}",
@@ -805,22 +910,20 @@ class EligibilityEngine:
             if not is_pwd:
                 return EvaluationStatus.INELIGIBLE, "Scheme is restricted to Persons with Disabilities (PwD)", None, None
             
-            if c.min_value is not None:
+            if c.min_value is not None or c.max_value is not None:
                 pct = p.disability_percentage
                 if pct is None:
-                    q = c.question or f"What is your certified disability percentage?"
+                    q = c.question or "What is your certified disability percentage?"
                     item = MissingInfoItem(
                         rule_id=c.rule_id, field_name="disability_percentage", question=q, description=c.description
                     )
                     return EvaluationStatus.NEEDS_MORE_INFORMATION, "", item, None
-                if pct < c.min_value:
-                    return EvaluationStatus.INELIGIBLE, f"Disability percentage ({pct}%) is below minimum required {c.min_value}%", None, None
-            
-            if c.max_value is not None:
-                if p.disability_percentage is None:
-                    return unknown()
-                if p.disability_percentage > c.max_value:
-                    return E.INELIGIBLE, c.description, None, None
+                if c.min_value is not None and (pct <= c.min_value if c.min_exclusive else pct < c.min_value):
+                    rel = "strictly above" if c.min_exclusive else "minimum required"
+                    return EvaluationStatus.INELIGIBLE, f"Disability percentage ({pct}%) does not meet {rel} {c.min_value}%", None, None
+                if c.max_value is not None and (pct >= c.max_value if c.max_exclusive else pct > c.max_value):
+                    rel = "strictly below" if c.max_exclusive else "maximum allowed"
+                    return EvaluationStatus.INELIGIBLE, f"Disability percentage ({pct}%) exceeds {rel} {c.max_value}%", None, None
             return EvaluationStatus.ELIGIBLE, "Disability requirement met", None, None
 
         # 10. CUSTOM / BESPOKE QUESTIONS
@@ -871,9 +974,139 @@ class EligibilityEngine:
 # --------------------------------------------------------------------------- #
 class StructuredRuleExtractor:
     """
-    Extracts structured eligibility conditions and documents from raw texts,
-    validates criteria logic, and populates audit metadata.
+    Extracts structured eligibility conditions, deadlines, and documents from raw texts
+    using heuristic patterns augmented by the inbuilt local FLAN-T5 model (zero external APIs),
+    validates every LLM output against the source text, and supports automated reprocessing.
     """
+
+    _MONTHS: Dict[str, int] = {
+        "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+        "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+        "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+        "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+    }
+    _NUMBER_WORDS: Dict[str, str] = {
+        "eighteen": "18", "nineteen": "19", "twenty": "20", "twenty-one": "21", "twenty one": "21",
+        "twenty-five": "25", "twenty five": "25", "thirty": "30", "thirty-five": "35", "thirty five": "35",
+        "forty": "40", "forty-five": "45", "forty five": "45", "fifty": "50", "sixty": "60", "sixty-five": "65",
+        "two and a half lakh": "2.5 lakh", "two and half lakh": "2.5 lakh",
+        "one lakh": "1 lakh", "two lakh": "2 lakh", "three lakh": "3 lakh", "five lakh": "5 lakh",
+    }
+
+    @classmethod
+    def _normalize_spoken_numbers(cls, text: str) -> str:
+        out = text
+        for word, repl in cls._NUMBER_WORDS.items():
+            out = re.sub(r"\b" + re.escape(word) + r"\b", repl, out, flags=re.I)
+        return out
+
+    @classmethod
+    def _parse_date_candidate(cls, raw: str) -> Optional[str]:
+        s = (raw or "").strip()
+        if not s:
+            return None
+        m = re.search(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", s)
+        if m:
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+            except ValueError:
+                return None
+        m = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b", s)
+        if m:
+            try:
+                return date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
+            except ValueError:
+                return None
+        m = re.search(
+            r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(20\d{2})\b", s, re.I
+        )
+        if m and m.group(2).casefold() in cls._MONTHS:
+            try:
+                return date(int(m.group(3)), cls._MONTHS[m.group(2).casefold()], int(m.group(1))).isoformat()
+            except ValueError:
+                return None
+        m = re.search(r"\b([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b", s, re.I)
+        if m and m.group(1).casefold() in cls._MONTHS:
+            try:
+                return date(int(m.group(3)), cls._MONTHS[m.group(1).casefold()], int(m.group(2))).isoformat()
+            except ValueError:
+                return None
+        return None
+
+    @classmethod
+    def _extract_dates(cls, text: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+        if not text:
+            return None, None, None
+        start_d = end_d = expiry_d = None
+        for m in re.finditer(
+            r"(?:last\s*date|closing\s*date|deadline|due\s*date|apply\s*(?:before|by|till|until)|closes?\s*(?:on|by))[^.\n;]{0,60}",
+            text, re.I,
+        ):
+            parsed = cls._parse_date_candidate(m.group(0))
+            if parsed:
+                end_d = parsed
+                break
+        for m in re.finditer(
+            r"(?:opening\s*date|starts?\s*(?:on|from)|commences?\s*(?:on|from)|application\s*starts?)[^.\n;]{0,60}",
+            text, re.I,
+        ):
+            parsed = cls._parse_date_candidate(m.group(0))
+            if parsed:
+                start_d = parsed
+                break
+        for m in re.finditer(
+            r"(?:valid(?:ity)?\s*(?:till|until|up\s*to)|expire[sd]?\s*(?:on)?|in\s*force\s*(?:till|until))[^.\n;]{0,60}",
+            text, re.I,
+        ):
+            parsed = cls._parse_date_candidate(m.group(0))
+            if parsed:
+                expiry_d = parsed
+                break
+        return start_d, end_d, expiry_d
+
+    @staticmethod
+    def _run_local_llm_qa(prompts: Dict[str, str], context_text: str, qa_fn: Any = None) -> Tuple[Dict[str, str], Optional[str]]:
+        """Query inbuilt local FLAN-T5 model strictly offline (zero external APIs)."""
+        if not context_text or not context_text.strip():
+            return {}, None
+        if qa_fn is not None:
+            out: Dict[str, str] = {}
+            for key, prompt in prompts.items():
+                try:
+                    ans = (qa_fn(prompt, context_text) or "").strip()
+                    if ans and ans.lower() not in ("none", "n/a", "not mentioned", "unknown", "no"):
+                        out[key] = ans
+                except Exception:
+                    continue
+            return out, "local-llm-custom"
+
+        seq_dir = os.getenv("LOCAL_MODEL_DIR", "").strip()
+        if not seq_dir or not os.path.isdir(seq_dir):
+            return {}, None
+        try:
+            import evidence as ev
+            if not ev._inference.acquire(blocking=False):
+                return {}, None
+            try:
+                tokenizer, model = ev.load_model(seq_dir)
+                out = {}
+                for key, prompt in prompts.items():
+                    tokens = tokenizer(
+                        f"question: {prompt} context: {context_text[:1200]}",
+                        return_tensors="pt",
+                        truncation=True,
+                        max_length=512,
+                    )
+                    ids = model.generate(**tokens, max_new_tokens=48, do_sample=False)
+                    ans = tokenizer.decode(ids[0], skip_special_tokens=True).strip()
+                    if ans and ans.lower() not in ("none", "n/a", "not mentioned", "unknown"):
+                        out[key] = ans
+                model_label = os.path.basename(seq_dir.rstrip("\\/")) or "local-seq2seq"
+                return out, model_label
+            finally:
+                ev._inference.release()
+        except Exception:
+            return {}, None
 
     @classmethod
     def extract_from_scheme(
@@ -885,12 +1118,20 @@ class StructuredRuleExtractor:
         raw_documents: str,
         source_url: Optional[str] = None,
         auto_approve: bool = False,
+        use_local_llm: bool = True,
+        local_llm_qa: Any = None,
+        reprocess_attempts: int = 0,
+        reprocess_reason: Optional[str] = None,
     ) -> StructuredSchemeRules:
-        elig_text = (raw_eligibility or "").strip()
+        raw_elig_clean = (raw_eligibility or "").strip()
+        elig_text = cls._normalize_spoken_numbers(raw_elig_clean)
         docs_text = (raw_documents or "").strip()
 
         conditions: List[Criterion] = []
         warnings: List[str] = []
+        llm_fields: List[str] = []
+        llm_answers: Dict[str, str] = {}
+        llm_name: Optional[str] = None
         rule_counter = 1
 
         # 1. State condition
@@ -929,21 +1170,38 @@ class StructuredRuleExtractor:
             else:
                 warnings.append(f"Inconsistent age range found: {min_a} > {max_a}")
         else:
-            above_age = re.search(r"(?:above|more\s*than|minimum|at least|age\s*is|age\s*should\s*be\s*more\s*than)\s*(\d{1,2})\s*(?:years|yrs)?", elig_text, re.I)
-            if above_age:
-                min_a = float(above_age.group(1))
-                conditions.append(
-                    Criterion(
-                        rule_id=f"{scheme_key}_age_{rule_counter}",
-                        condition_type=ConditionType.AGE,
-                        field_name="dob",
-                        description=f"Minimum age {int(min_a)} years",
-                        min_value=min_a,
-                        question="What is your date of birth or age?",
-                        is_clear=True,
+            above_age = re.search(r"(above|more\s*than|greater\s*than|minimum|at\s*least|age\s*is|age\s*should\s*be\s*more\s*than)\s*(\d{1,2})\s*(?:years|yrs)?", elig_text, re.I)
+            upper_age = re.search(r"(up\s*to|maximum\s*age|below|less\s*than|under|not\s*exceed(?:ing)?)\s*(\d{1,2})\s*(?:years|yrs)", elig_text, re.I)
+            if above_age or upper_age:
+                min_a = float(above_age.group(2)) if above_age else None
+                min_exc = bool(above_age and re.fullmatch(r"above|more\s*than|greater\s*than|age\s*should\s*be\s*more\s*than", above_age.group(1), re.I))
+                max_a = float(upper_age.group(2)) if upper_age else None
+                max_exc = bool(upper_age and re.fullmatch(r"below|less\s*than|under", upper_age.group(1), re.I))
+                if min_a is not None and max_a is not None and (min_a > max_a or (min_a == max_a and (min_exc or max_exc))):
+                    warnings.append(f"Inconsistent age bounds: {min_a} vs {max_a}")
+                else:
+                    desc_parts = []
+                    if min_a is not None:
+                        lbl = "above" if min_exc else "Minimum age"
+                        desc_parts.append(f"Age {lbl} {int(min_a)} years" if min_exc else f"Minimum age {int(min_a)} years")
+                    if max_a is not None:
+                        lbl = "below" if max_exc else "Maximum age"
+                        desc_parts.append(f"Age {lbl} {int(max_a)} years" if max_exc else f"Maximum age {int(max_a)} years")
+                    conditions.append(
+                        Criterion(
+                            rule_id=f"{scheme_key}_age_{rule_counter}",
+                            condition_type=ConditionType.AGE,
+                            field_name="dob",
+                            description=", ".join(desc_parts),
+                            min_value=min_a,
+                            max_value=max_a,
+                            min_exclusive=min_exc,
+                            max_exclusive=max_exc,
+                            question="What is your date of birth or age?",
+                            is_clear=True,
+                        )
                     )
-                )
-                rule_counter += 1
+                    rule_counter += 1
 
         # 2b. Senior citizen / Old age / Pension age heuristic
         if re.search(r"\b(vridhavastha|vridh|senior\s*citizen|old\s*age\s*pension)\b", elig_text + " " + name, re.I) and not any(c.condition_type == ConditionType.AGE for c in conditions):
@@ -975,11 +1233,13 @@ class StructuredRuleExtractor:
             )
             rule_counter += 1
 
-        # 4. Income limit heuristic (e.g. "income does not exceed 2.5 lakh" or "income less than 2,00,000")
-        inc_match = re.search(r"income\s*(?:not\s*exceed(?:ing)?|less\s*than|below|up\s*to)\s*(?:rs\.?|inr|₹)?\s*([\d\.,]+)\s*(lakh|lac)?", elig_text, re.I)
+        # 4. Income limit heuristic (e.g. "income does not exceed 2.5 lakh" or "income below 2,00,000")
+        inc_match = re.search(r"income\s*(not\s*exceed(?:ing)?|less\s*than|below|up\s*to)\s*(?:rs\.?|inr|₹)?\s*([\d\.,]+)\s*(lakh|lac)?", elig_text, re.I)
         if inc_match:
-            raw_amt = inc_match.group(1).replace(",", "")
-            is_lakh = bool(inc_match.group(2))
+            inc_op = inc_match.group(1)
+            inc_exc = bool(re.fullmatch(r"less\s*than|below", inc_op, re.I))
+            raw_amt = inc_match.group(2).replace(",", "")
+            is_lakh = bool(inc_match.group(3))
             try:
                 limit = float(raw_amt) * (100000.0 if is_lakh else 1.0)
                 conditions.append(
@@ -987,9 +1247,10 @@ class StructuredRuleExtractor:
                         rule_id=f"{scheme_key}_income_{rule_counter}",
                         condition_type=ConditionType.INCOME,
                         field_name="annual_income",
-                        description=f"Annual family income up to ₹{int(limit):,}",
+                        description=f"Annual family income {'below' if inc_exc else 'up to'} ₹{int(limit):,}",
                         max_value=limit,
-                        question=f"Is your annual family income below ₹{int(limit):,}?",
+                        max_exclusive=inc_exc,
+                        question=f"Is your annual family income {'below' if inc_exc else 'up to'} ₹{int(limit):,}?",
                         is_clear=True,
                     )
                 )
@@ -997,8 +1258,53 @@ class StructuredRuleExtractor:
             except ValueError:
                 warnings.append(f"Failed to parse income limit: {inc_match.group(0)}")
 
-        # 5. Social Category (SC / ST / OBC / Minority)
-        if re.search(r"\b(sc\s*/\s*st|scheduled\s*caste|scheduled\s*tribe)\b", elig_text, re.I):
+        # 5. Social Category (SC / ST / OBC / EWS) & OR alternative detection
+        subgroups: List[ConditionGroup] = []
+        or_cat_bpl = re.search(
+            r"(?:either\s+)?(sc\s*/\s*st(?:\s*/\s*obc)?|scheduled\s*caste(?:s)?|scheduled\s*tribe(?:s)?)"
+            r"\s*(?:or|/)\s*(bpl|below\s*poverty\s*line|ews|economically\s*weaker)",
+            elig_text,
+            re.I,
+        )
+        if or_cat_bpl:
+            cats = ["SC", "ST", "OBC"] if "obc" in or_cat_bpl.group(1).lower() else ["SC", "ST"]
+            bpl_tag = "EWS" if "ews" in or_cat_bpl.group(2).lower() or "economically" in or_cat_bpl.group(2).lower() else "BPL"
+            alt_conditions = [
+                Criterion(
+                    rule_id=f"{scheme_key}_or_cat_{rule_counter}",
+                    condition_type=ConditionType.CATEGORY,
+                    field_name="social_category",
+                    description=f"Belong to {'/'.join(cats)} category",
+                    allowed_values=cats,
+                    question=f"Do you belong to {'/'.join(cats)} category?",
+                    is_clear=True,
+                ),
+                Criterion(
+                    rule_id=f"{scheme_key}_or_alt_{rule_counter + 1}",
+                    condition_type=ConditionType.CATEGORY if bpl_tag == "EWS" else ConditionType.DOCUMENTS,
+                    field_name="social_category" if bpl_tag == "EWS" else "bpl_card_status",
+                    description="Belong to EWS category" if bpl_tag == "EWS" else "Hold a valid BPL Card / Below Poverty Line status",
+                    allowed_values=["EWS"] if bpl_tag == "EWS" else ["Yes", "yes", "BPL Card"],
+                    question="Do you belong to EWS category?" if bpl_tag == "EWS" else "Do you hold a BPL Card / Below Poverty Line status?",
+                    is_clear=True,
+                ),
+            ]
+            subgroups.append(ConditionGroup(operator=RuleOperator.OR, conditions=alt_conditions))
+            rule_counter += 2
+        elif re.search(r"\b(sc\s*/\s*st\s*/\s*obc)\b", elig_text, re.I):
+            conditions.append(
+                Criterion(
+                    rule_id=f"{scheme_key}_cat_{rule_counter}",
+                    condition_type=ConditionType.CATEGORY,
+                    field_name="social_category",
+                    description="Belong to SC, ST or OBC category",
+                    allowed_values=["SC", "ST", "OBC"],
+                    question="Do you belong to SC, ST or OBC category?",
+                    is_clear=True,
+                )
+            )
+            rule_counter += 1
+        elif re.search(r"\b(sc\s*/\s*st|scheduled\s*caste|scheduled\s*tribe)\b", elig_text, re.I):
             conditions.append(
                 Criterion(
                     rule_id=f"{scheme_key}_cat_{rule_counter}",
@@ -1096,12 +1402,15 @@ class StructuredRuleExtractor:
 
         # 7b. Disability condition (Divyang)
         if re.search(r"\b(disabled|disability|divyang|handicapped|nisaktjan|visually\s*challenged|orthopedic)\b", elig_text + " " + name, re.I):
+            pct_match = re.search(r"(?:at least|minimum|>=|above)?\s*(\d{2,3})\s*%\s*(?:or\s*(?:more|above))?", elig_text, re.I)
+            min_pct = float(pct_match.group(1)) if pct_match and 1 <= int(pct_match.group(1)) <= 100 else None
             conditions.append(
                 Criterion(
                     rule_id=f"{scheme_key}_pwd_{rule_counter}",
                     condition_type=ConditionType.DISABILITY,
                     field_name="pwd_status",
-                    description="Must have a disability (PwD)",
+                    description=f"Must have a disability (PwD){f' (minimum {int(min_pct)}%)' if min_pct else ''}",
+                    min_value=min_pct,
                     allowed_values=["Yes", "yes"],
                     question="Do you have a person with disability (PwD) certificate?",
                     is_clear=True,
@@ -1125,10 +1434,347 @@ class StructuredRuleExtractor:
             )
             rule_counter += 1
 
-        # 8. Check for ambiguity/unclear condition
+        # 7d. Education level heuristic (10th, 12th, Diploma, Graduate, Postgraduate)
+        edu_vals: List[str] = []
+        if re.search(r"\b(10th|matric(?:ulation)?|ssc)\b", elig_text, re.I):
+            edu_vals.extend(["10th Pass", "Class 10"])
+        if re.search(r"\b(12th|higher\s*secondary|senior\s*secondary|hsc|intermediate)\b", elig_text, re.I):
+            edu_vals.extend(["12th Pass", "Class 12"])
+        if re.search(r"\b(iti|polytechnic|diploma)\b", elig_text, re.I):
+            edu_vals.append("Diploma")
+        if re.search(r"\b(graduate|bachelor|undergraduate|degree\s*holder)\b", elig_text, re.I):
+            edu_vals.append("Graduate")
+        if re.search(r"\b(post\s*graduate|postgraduate|master'?s)\b", elig_text, re.I):
+            edu_vals.append("Postgraduate")
+        if edu_vals:
+            dedup_edu = list(dict.fromkeys(edu_vals))
+            conditions.append(
+                Criterion(
+                    rule_id=f"{scheme_key}_edu_{rule_counter}",
+                    condition_type=ConditionType.EDUCATION,
+                    field_name="education_course",
+                    description=f"Education qualification: {', '.join(dedup_edu)}",
+                    allowed_values=dedup_edu,
+                    question="What is your highest education qualification or current course?",
+                    is_clear=True,
+                )
+            )
+            rule_counter += 1
+
+        # 7e. Income-tax, Govt Employee & Institutional exclusions + OR occupation alternatives
+        if re.search(
+            r"(?:small\s+and\s+marginal\s+farmer|landholding\s+farmer)[^.;]{0,30}\bor\b[^.;]{0,40}(?:landless|tenant|sharecropper|agricultural\s*labou?rer)",
+            elig_text,
+            re.I,
+        ):
+            # Replace simple Farmer-only rule if already added with inclusive OR group
+            conditions = [c for c in conditions if not (c.condition_type == ConditionType.OCCUPATION and c.allowed_values == ["Farmer"])]
+            subgroups.append(
+                ConditionGroup(
+                    operator=RuleOperator.OR,
+                    conditions=[
+                        Criterion(
+                            rule_id=f"{scheme_key}_or_farmer_{rule_counter}",
+                            condition_type=ConditionType.OCCUPATION,
+                            field_name="occupation",
+                            description="Small or marginal / landholding farmer",
+                            allowed_values=["Farmer"],
+                            question="Are you a farmer or cultivator?",
+                            is_clear=True,
+                        ),
+                        Criterion(
+                            rule_id=f"{scheme_key}_or_labour_{rule_counter + 1}",
+                            condition_type=ConditionType.OCCUPATION,
+                            field_name="occupation",
+                            description="Landless / tenant agricultural labourer",
+                            allowed_values=["Daily Wage / Construction", "Agricultural Labourer", "Tenant Farmer"],
+                            question="Are you a landless or tenant agricultural labourer?",
+                            is_clear=True,
+                        ),
+                    ],
+                )
+            )
+            rule_counter += 2
+
+        if re.search(r"\b(?:income[-\s]*tax\s*pay(?:er|ee)|paying\s*income\s*tax)\b", elig_text, re.I):
+            conditions.append(
+                Criterion(
+                    rule_id=f"{scheme_key}_excl_tax_{rule_counter}",
+                    condition_type=ConditionType.CUSTOM,
+                    field_name="income_tax_payer",
+                    description="Applicant or family member must not be an income tax payer",
+                    excluded_values=["Yes", "yes", "true", "True"],
+                    question="Are you or a household member an income tax payer?",
+                    is_clear=True,
+                )
+            )
+            rule_counter += 1
+
+        if re.search(r"\b(?:serving\s+or\s+retired\s+government|government\s+(?:employee|servant)s?\s+(?:are\s+)?(?:not\s+eligible|excluded)|exclud(?:es|ing)[^.;]{0,40}government\s+employee)", elig_text, re.I):
+            conditions.append(
+                Criterion(
+                    rule_id=f"{scheme_key}_excl_govt_{rule_counter}",
+                    condition_type=ConditionType.CUSTOM,
+                    field_name="govt_employee",
+                    description="Serving or retired government employees are excluded",
+                    excluded_values=["Yes", "yes", "true", "True"],
+                    question="Are you or an immediate family member a serving or retired government employee?",
+                    is_clear=True,
+                )
+            )
+            rule_counter += 1
+
+        if re.search(r"\b(?:institutional\s+land\s*holders?)\b[^.;]{0,30}\b(?:exclud(?:ed|es|ing)?|not\s+eligible|ineligible)|(?:exclud(?:ed|es|ing)?|not\s+eligible)[^.;]{0,30}\binstitutional\s+land\s*holders?", elig_text, re.I):
+            conditions.append(
+                Criterion(
+                    rule_id=f"{scheme_key}_excl_inst_{rule_counter}",
+                    condition_type=ConditionType.CUSTOM,
+                    field_name="institutional_landholder",
+                    description="Institutional landholders are excluded",
+                    excluded_values=["Yes", "yes", "true", "True"],
+                    question="Is the application on behalf of an institutional landholder?",
+                    is_clear=True,
+                )
+            )
+            rule_counter += 1
+
+        # 7f. Local inbuilt LLM extraction (strictly grounded: every extracted value must verify against source text)
+        start_date, end_date, expiry_date = cls._extract_dates(elig_text + "\n" + docs_text)
+        has_age = any(c.condition_type == ConditionType.AGE for c in conditions)
+        has_inc = any(c.condition_type == ConditionType.INCOME for c in conditions)
+        has_occ = any(c.condition_type == ConditionType.OCCUPATION for c in conditions) or any(
+            c.condition_type == ConditionType.OCCUPATION for sg in subgroups for c in sg.conditions
+        )
+        has_cat = any(c.condition_type == ConditionType.CATEGORY for c in conditions) or any(
+            c.condition_type == ConditionType.CATEGORY for sg in subgroups for c in sg.conditions
+        )
+        has_edu = any(c.condition_type == ConditionType.EDUCATION for c in conditions)
+        has_excl = any(bool(c.excluded_values) for c in conditions)
+
+        if use_local_llm and elig_text and (not has_age or not has_inc or not has_occ or not end_date or not has_cat or not has_edu or not has_excl):
+            prompts: Dict[str, str] = {}
+            if not has_age:
+                prompts["age"] = "What is the minimum or maximum age limit in years?"
+            if not has_inc:
+                prompts["income"] = "What is the maximum annual family income limit in rupees?"
+            if not has_occ:
+                prompts["occupation"] = "Which target group or occupation (student, farmer, worker, woman, senior citizen, artisan, business) is eligible?"
+            if not has_cat:
+                prompts["category"] = "Which social category (SC, ST, OBC, EWS, Minority, General) is required?"
+            if not has_edu:
+                prompts["education"] = "What minimum educational qualification (10th, 12th, Diploma, Graduate, Postgraduate) is required?"
+            if not has_excl:
+                prompts["exclusions"] = "Who is excluded or not eligible under this scheme?"
+            if not end_date:
+                prompts["deadline"] = "What is the last date or closing date to apply?"
+            llm_answers, llm_name = cls._run_local_llm_qa(prompts, f"{elig_text}\n{docs_text}", qa_fn=local_llm_qa)
+
+            source_fold = (raw_elig_clean + " " + docs_text).casefold()
+            if "income" in llm_answers and not has_inc:
+                ans_norm = cls._normalize_spoken_numbers(llm_answers["income"])
+                m_inc = re.search(r"([\d\.,]+)\s*(lakh|lac)?", ans_norm, re.I)
+                if m_inc:
+                    num_raw = m_inc.group(1).replace(",", "")
+                    if num_raw in source_fold.replace(",", "") or (m_inc.group(2) and m_inc.group(2).lower() in source_fold):
+                        try:
+                            lim = float(num_raw) * (100000.0 if m_inc.group(2) else 1.0)
+                            if lim > 0:
+                                # Detect strict inequality ('below'/'less than'/'under') in LLM answer or matching source clause
+                                exc_pat = r"(?:below|less\s*than|under)\s*(?:rs\.?|inr|₹)?\s*" + re.escape(m_inc.group(1).replace(",", ""))
+                                inc_exc = bool(
+                                    re.search(r"\b(?:below|less\s*than|under)\b", ans_norm, re.I)
+                                    or re.search(exc_pat, elig_text.replace(",", ""), re.I)
+                                )
+                                conditions.append(
+                                    Criterion(
+                                        rule_id=f"{scheme_key}_income_{rule_counter}",
+                                        condition_type=ConditionType.INCOME,
+                                        field_name="annual_income",
+                                        description=f"Annual family income {'below' if inc_exc else 'up to'} ₹{int(lim):,}",
+                                        max_value=lim,
+                                        max_exclusive=inc_exc,
+                                        question=f"Is your annual family income {'below' if inc_exc else 'up to'} ₹{int(lim):,}?",
+                                        is_clear=True,
+                                    )
+                                )
+                                rule_counter += 1
+                                llm_fields.append("annual_income")
+                        except ValueError:
+                            pass
+            if "age" in llm_answers and not has_age:
+                ans_norm = cls._normalize_spoken_numbers(llm_answers["age"])
+                nums = re.findall(r"\b(\d{1,2})\b", ans_norm)
+                norm_src_digits = set(re.findall(r"\b\d+\b", elig_text))
+                valid_nums = [int(n) for n in nums if n in norm_src_digits and 0 <= int(n) <= 100]
+                if len(valid_nums) >= 2 and min(valid_nums[:2]) <= max(valid_nums[:2]):
+                    lo, hi = float(min(valid_nums[:2])), float(max(valid_nums[:2]))
+                    conditions.append(
+                        Criterion(
+                            rule_id=f"{scheme_key}_age_{rule_counter}",
+                            condition_type=ConditionType.AGE,
+                            field_name="dob",
+                            description=f"Age between {int(lo)} and {int(hi)} years",
+                            min_value=lo,
+                            max_value=hi,
+                            question=f"Is your age between {int(lo)} and {int(hi)}?",
+                            is_clear=True,
+                        )
+                    )
+                    rule_counter += 1
+                    llm_fields.append("age")
+                elif len(valid_nums) == 1:
+                    val = float(valid_nums[0])
+                    is_upper = bool(re.search(r"below|under|max|up\s*to", ans_norm, re.I))
+                    is_exc = bool(
+                        re.search(r"\b(?:below|less\s*than|under|above|more\s*than|greater\s*than)\b", ans_norm, re.I)
+                        or re.search(
+                            rf"(?:below|less\s*than|under|above|more\s*than|greater\s*than)\s*{int(val)}\b",
+                            elig_text,
+                            re.I,
+                        )
+                    )
+                    conditions.append(
+                        Criterion(
+                            rule_id=f"{scheme_key}_age_{rule_counter}",
+                            condition_type=ConditionType.AGE,
+                            field_name="dob",
+                            description=(
+                                f"Age {'below' if is_upper else 'above'} {int(val)} years"
+                                if is_exc
+                                else f"{'Maximum' if is_upper else 'Minimum'} age {int(val)} years"
+                            ),
+                            max_value=val if is_upper else None,
+                            min_value=None if is_upper else val,
+                            max_exclusive=is_exc if is_upper else False,
+                            min_exclusive=False if is_upper else is_exc,
+                            question="What is your date of birth or age?",
+                            is_clear=True,
+                        )
+                    )
+                    rule_counter += 1
+                    llm_fields.append("age")
+
+            # Consume LLM occupation answer cleanly when grounded in source text
+            if "occupation" in llm_answers and not has_occ:
+                occ_ans = llm_answers["occupation"].casefold()
+                occ_map = (
+                    (("student", "scholar", "learner", "college", "school"), "Student", "Must be a student", "Are you currently a student?"),
+                    (("farmer", "cultivator", "kisan", "krishak", "agricult"), "Farmer", "Must be a farmer or cultivator", "Are you a farmer or cultivator?"),
+                    (("worker", "labour", "labor", "shramik", "artisan", "craftsman"), "Worker", "Must be a registered worker or artisan", "Are you a worker or artisan?"),
+                    (("business", "entrepreneur", "msme", "self-employed", "vendor"), "Self-Employed", "Must be self-employed or business owner", "Are you self-employed or a business owner?"),
+                )
+                for keywords, canonical, desc, qtext in occ_map:
+                    if any(k in occ_ans for k in keywords) and any(k in source_fold for k in keywords):
+                        conditions.append(
+                            Criterion(
+                                rule_id=f"{scheme_key}_occ_{rule_counter}",
+                                condition_type=ConditionType.OCCUPATION,
+                                field_name="occupation",
+                                description=desc,
+                                allowed_values=[canonical],
+                                question=qtext,
+                                is_clear=True,
+                            )
+                        )
+                        rule_counter += 1
+                        llm_fields.append("occupation")
+                        break
+
+            # Consume LLM social category answer when verified against source text
+            if "category" in llm_answers and not has_cat:
+                cat_ans = llm_answers["category"].casefold()
+                found_cats: List[str] = []
+                if ("sc" in cat_ans or "scheduled caste" in cat_ans) and ("sc" in source_fold or "scheduled caste" in source_fold):
+                    found_cats.append("SC")
+                if ("st" in cat_ans or "scheduled tribe" in cat_ans) and ("st" in source_fold or "scheduled tribe" in source_fold):
+                    found_cats.append("ST")
+                if ("obc" in cat_ans or "other backward" in cat_ans) and ("obc" in source_fold or "other backward" in source_fold):
+                    found_cats.append("OBC")
+                if ("ews" in cat_ans or "economically weaker" in cat_ans) and ("ews" in source_fold or "economically weaker" in source_fold):
+                    found_cats.append("EWS")
+                if found_cats:
+                    conditions.append(
+                        Criterion(
+                            rule_id=f"{scheme_key}_cat_{rule_counter}",
+                            condition_type=ConditionType.CATEGORY,
+                            field_name="social_category",
+                            description=f"Belong to {'/'.join(found_cats)} category",
+                            allowed_values=found_cats,
+                            question=f"Do you belong to {'/'.join(found_cats)} category?",
+                            is_clear=True,
+                        )
+                    )
+                    rule_counter += 1
+                    llm_fields.append("social_category")
+
+            # Consume LLM exclusions answer strictly when echoed in exclusion context
+            if "exclusions" in llm_answers and not has_excl:
+                excl_ans = llm_answers["exclusions"].casefold()
+                if "tax" in excl_ans and re.search(r"tax", source_fold):
+                    conditions.append(
+                        Criterion(
+                            rule_id=f"{scheme_key}_excl_tax_{rule_counter}",
+                            condition_type=ConditionType.CUSTOM,
+                            field_name="income_tax_payer",
+                            description="Applicant or family member must not be an income tax payer",
+                            excluded_values=["Yes", "yes", "true", "True"],
+                            question="Are you or a household member an income tax payer?",
+                            is_clear=True,
+                        )
+                    )
+                    rule_counter += 1
+                    llm_fields.append("income_tax_payer")
+                if any(k in excl_ans for k in ("government", "govt")) and re.search(r"government|govt", source_fold):
+                    conditions.append(
+                        Criterion(
+                            rule_id=f"{scheme_key}_excl_govt_{rule_counter}",
+                            condition_type=ConditionType.CUSTOM,
+                            field_name="govt_employee",
+                            description="Serving or retired government employees are excluded",
+                            excluded_values=["Yes", "yes", "true", "True"],
+                            question="Are you or an immediate family member a serving or retired government employee?",
+                            is_clear=True,
+                        )
+                    )
+                    rule_counter += 1
+                    llm_fields.append("govt_employee")
+
+            # Exact deadline verification: require exact parsed ISO date from an explicit full date in source text (NEVER year alone!)
+            if "deadline" in llm_answers and not end_date:
+                cand_date = cls._parse_date_candidate(llm_answers["deadline"])
+                if cand_date:
+                    source_dates = {
+                        cls._parse_date_candidate(m.group(0))
+                        for m in re.finditer(
+                            r"(?:\b20\d{2}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]20\d{2}\b|"
+                            r"\b\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]+,?\s+20\d{2}\b|"
+                            r"\b[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?,?\s+20\d{2}\b)",
+                            raw_elig_clean + "\n" + docs_text,
+                        )
+                    }
+                    if cand_date in source_dates:
+                        end_date = cand_date
+                        llm_fields.append("application_end_date")
+
+        # 8. Clause-level completeness & ambiguity check (detect partial extractions too!)
         has_unclear = False
-        if len(elig_text) > 30 and not conditions:
-            # Complex text where heuristic couldn't safely extract structured rules
+        extracted_fields_set = {c.field_name for c in conditions} | {c.field_name for sg in subgroups for c in sg.conditions}
+        unmapped_constraint_re = re.compile(
+            r"(?:\b(?:minimum|at\s+least|not\s+more\s+than)\s+\d+\s*%|\b(?:marks|score|cgpa|grade|hectare|acre|bigha)\b|"
+            r"\b(?:other\s+pension|not\s+receiving|unless|provided\s+that|subject\s+to\s+condition|artisan|weaver|handloom|passbook)\b)",
+            re.I,
+        )
+        unmapped_clauses: List[str] = []
+        for clause in re.split(r"(?<=[.;\n])\s*", elig_text):
+            c_clean = clause.strip()
+            if len(c_clean) >= 24 and unmapped_constraint_re.search(c_clean):
+                # Check whether a dedicated criterion already represents this specific constraint
+                cf = c_clean.casefold()
+                covered_pct = ("disability_percentage" in extracted_fields_set or "pwd_status" in extracted_fields_set) and ("disab" in cf or "divyang" in cf or "pwd" in cf)
+                if not covered_pct:
+                    unmapped_clauses.append(c_clean)
+
+        if len(elig_text) > 30 and not conditions and not subgroups:
             conditions.append(
                 Criterion(
                     rule_id=f"{scheme_key}_custom_{rule_counter}",
@@ -1136,21 +1782,34 @@ class StructuredRuleExtractor:
                     field_name="general_eligibility",
                     description=elig_text[:200] + ("..." if len(elig_text) > 200 else ""),
                     is_clear=False,
-                    unclear_reason="Text contains descriptive conditions requiring manual admin rule formulation.",
+                    unclear_reason="Text contains descriptive conditions requiring review or enriched official source text.",
                 )
             )
+            rule_counter += 1
             has_unclear = True
-            warnings.append("Eligibility text contains unstructured rules marked for admin review.")
+            warnings.append("Eligibility text contains unstructured rules marked for review.")
+        elif unmapped_clauses:
+            conditions.append(
+                Criterion(
+                    rule_id=f"{scheme_key}_partial_{rule_counter}",
+                    condition_type=ConditionType.CUSTOM,
+                    field_name="unmapped_requirement",
+                    description=unmapped_clauses[0][:200],
+                    is_clear=False,
+                    unclear_reason="Partial extraction: unmapped conditional clause requires review or stronger rule mapping.",
+                )
+            )
+            rule_counter += 1
+            has_unclear = True
+            warnings.append(f"Partial extraction: {len(unmapped_clauses)} clause(s) require manual/source review.")
 
-        # Parse required documents
+        # Parse required documents (never split on individual digits like 'Class 10th' or 'Form 16')
         required_docs: List[DocumentRequirement] = []
         if docs_text:
-            # Split by line breaks, bullets or numbered items
-            raw_doc_items = re.split(r"[\n\r•\-\d\.]+\s*", docs_text)
+            raw_doc_items = re.split(r"(?:[\n\r•;]+|(?<![\w/+.-])\d+\.\s+|(?<![\w])-\s+|,\s*)", docs_text)
             for item in raw_doc_items:
                 clean_item = item.strip(" .,-()").strip()
-                if len(clean_item) > 3:
-                    # Detect if mandatory at application
+                if len(clean_item) > 2:
                     mandatory = bool(re.search(r"mandatory|essential|must possess|at the time of application", clean_item, re.I))
                     required_docs.append(
                         DocumentRequirement(
@@ -1160,22 +1819,47 @@ class StructuredRuleExtractor:
                         )
                     )
 
-        # Build StructuredSchemeRules
+        # Build StructuredSchemeRules (never auto-approves uncertain items)
         approval_status = ApprovalStatus.APPROVED if auto_approve and not has_unclear else (
             ApprovalStatus.NEEDS_ADMIN_REVIEW if has_unclear else ApprovalStatus.PENDING_REVIEW
         )
 
-        metadata = ExtractionMetadata(
-            llm_model="rule-heuristic-extractor-v1",
-            llm_version="1.0.0",
-            extracted_at=datetime.now(timezone.utc),
-            confidence_score=0.95 if not has_unclear else 0.40,
-            warnings=warnings,
-        )
+        def _count_clear(g: ConditionGroup) -> int:
+            return sum(1 for c in g.conditions if c.is_clear) + sum(_count_clear(sg) for sg in g.subgroups)
 
         root_group = ConditionGroup(
             operator=RuleOperator.AND,
             conditions=conditions,
+            subgroups=subgroups,
+        )
+
+        clear_count = _count_clear(root_group)
+        conf = 0.40 if has_unclear else (min(0.98, 0.72 + clear_count * 0.06) if clear_count else 0.65)
+        model_tag = f"{llm_name}+heuristic-v2" if llm_name else "rule-heuristic-extractor-v2"
+
+        today_str = _today_ist().isoformat()
+        app_status = ApplicationStatus.OPEN
+        is_active = True
+        if expiry_date and expiry_date < today_str:
+            app_status = ApplicationStatus.CLOSED
+            is_active = False
+        elif end_date and end_date < today_str:
+            app_status = ApplicationStatus.CLOSED
+        elif start_date and start_date > today_str:
+            app_status = ApplicationStatus.UPCOMING
+
+        metadata = ExtractionMetadata(
+            llm_model=model_tag,
+            llm_version="2.0.0",
+            llm_used=bool(llm_name),
+            llm_extracted_fields=llm_fields,
+            reprocess_attempts=reprocess_attempts,
+            reprocessed_at=datetime.now(timezone.utc) if reprocess_attempts > 0 else None,
+            reprocess_reason=reprocess_reason,
+            extracted_at=datetime.now(timezone.utc),
+            confidence_score=round(conf, 2),
+            warnings=warnings,
+            raw_response=json.dumps(llm_answers, ensure_ascii=False) if llm_answers else None,
         )
 
         return StructuredSchemeRules(
@@ -1187,9 +1871,52 @@ class StructuredRuleExtractor:
             original_eligibility_text=raw_eligibility,
             original_documents_text=raw_documents,
             source_url=source_url,
-            is_active=True,
-            application_status=ApplicationStatus.OPEN,
+            is_active=is_active,
+            application_status=app_status,
+            application_start_date=start_date,
+            application_end_date=end_date,
+            official_expiry_date=expiry_date,
             last_seen_at=datetime.now(timezone.utc),
             last_verified_at=datetime.now(timezone.utc) if auto_approve else None,
             extraction_metadata=metadata,
+        )
+
+    @classmethod
+    def reprocess_scheme_doc(
+        cls,
+        doc: Dict[str, Any],
+        extra_eligibility_text: Optional[str] = None,
+        local_llm_qa: Any = None,
+        reason: str = "uncertain_or_incomplete_rules",
+    ) -> StructuredSchemeRules:
+        """Re-extract structured rules for an incomplete/uncertain scheme document."""
+        data = doc.get("data") or {}
+        existing_meta = (doc.get("structured_rules") or {}).get("extraction_metadata") or {}
+        prev_attempts = int(existing_meta.get("reprocess_attempts") or 0)
+        parts = [
+            data.get("eligibility") or data.get("Eligibility Criteria") or doc.get("original_eligibility_text") or "",
+            extra_eligibility_text or "",
+        ]
+        # Fallback to description / benefits only when eligibility field was sparse
+        if len(" ".join(p.strip() for p in parts if p).strip()) < 35:
+            parts.extend([data.get("description") or "", data.get("application_process") or ""])
+        combined_elig = "\n".join(p.strip() for p in parts if p and p.strip())
+        docs_raw = (
+            data.get("documents_required")
+            or data.get("Documents Required")
+            or doc.get("original_documents_text")
+            or ""
+        )
+        return cls.extract_from_scheme(
+            scheme_key=doc.get("scheme_key") or data.get("slug") or "unknown",
+            name=doc.get("name") or data.get("title") or "Scheme",
+            state=doc.get("state") or data.get("state"),
+            raw_eligibility=combined_elig,
+            raw_documents=docs_raw,
+            source_url=doc.get("source_url") or data.get("official_link") or data.get("url"),
+            auto_approve=False,
+            use_local_llm=True,
+            local_llm_qa=local_llm_qa,
+            reprocess_attempts=prev_attempts + 1,
+            reprocess_reason=reason,
         )

@@ -71,8 +71,8 @@ Open [SchemeSathi](http://127.0.0.1:8080/). **Explore Schemes as Guest** opens t
 
 An empty database displays an empty catalogue. The API requires a signed reviewer session for all admin routes. Inspect the request schemas in the API docs.
 
-1. Submit a scheme or document service through `POST /admin/schemes/candidates`. Alternatively, set the worker's optional comma-separated `STATES` filter and run `python scheme_updater_worker.py --once`. Use only an authorized `MYSCHEME_API_KEY` for keyed access. Dataset imports are candidates only. Redis is optional.
-2. For existing records lacking structured rules run `POST /admin/schemes/seed-rules`. Inspect `GET /admin/schemes/pending-review`. Check scope, dates, exceptions, documents, descriptions, application links and all extracted conditions against the issuing authority.
+1. Submit a scheme or document service through `POST /admin/schemes/candidates`, or run the full autonomous pipeline (`scrape + extract/expire + reprocess + machine auto-publish + directory verify + evidence recheck + background citizen matching + telemetry`): `python scheme_updater_worker.py --once --pipeline` (`start_worker.bat`, `schemesathi-worker.service`, and `docker-compose.yml` run this continuously on `UPDATE_INTERVAL_HOURS`). Use only an authorized `MYSCHEME_API_KEY` for keyed access. Dataset imports remain pending until verified against direct `.gov.in`/`.nic.in` sources (`auto_publisher.py`) or approved by an authorized reviewer. Redis is optional.
+2. Check background worker telemetry via `GET /health/worker` and run manual batch re-extraction or machine auto-publication via `POST /admin/schemes/seed-rules`, `POST /admin/schemes/reprocess`, and `POST /admin/schemes/auto-publish`. Inspect `GET /admin/schemes/pending-review` for items retained with uncertainty or lacking direct official URLs.
 3. Submit `POST /admin/schemes/{scheme_key}/review` with the corrected structured rules, application status and action `approve`. Each rule ID and document name needs coverage in the evidence array. Provide a direct HTTPS government HTML or PDF URL, title, authority, version reference, section, exact quote, valid-until date and a one-based page for PDFs. Check that the text supports the rule. Quote matching alone cannot establish meaning.
 4. Use action `withdraw` to remove a record. A changed import requires review again. Run `python evidence.py` periodically to flag changed or unavailable source snapshots. Schedule it separately from catalogue updates. Read the pending queue again to resolve flagged items.
 
@@ -103,17 +103,28 @@ An authorized database operator can also use `publish_catalogue.py` from the bac
 
 ### Optional offline language model
 
-Python has no bundled language model. Install `python -m pip install -r requirements-local.txt` in the backend directory. To reproduce the tested setup, download the open model once on a connected machine and copy that directory to the backend host.
+Python has no bundled language model. Install `python -m pip install -r requirements-local.txt` (`torch`, `transformers`, `sentence-transformers`, `scikit-learn`, `safetensors`) in the backend directory. To reproduce the tested local setup, download the open model once on a connected machine outside the repository:
 
 ```powershell
 python -c "from pathlib import Path; from huggingface_hub import snapshot_download; snapshot_download('google/flan-t5-small', revision='0fc9ddf78a1e988dac52e2dac162b0ede4fd74ab', local_dir=Path.home() / 'flan-t5-small', allow_patterns=['*.json','spiece.model','model.safetensors'])"
 ```
 
-Set `LOCAL_MODEL_DIR` in the backend environment to the absolute model folder and restart FastAPI. Keep weights outside the repository. The assistant retrieves text from the current scheme's reviewed passages. It can highlight an exact span. Without weights it still returns the matching passage. Without matching evidence it reports that information is unavailable. Inference uses local files only. Database, authentication and official-source updates have separate network requirements.
+Set `LOCAL_MODEL_DIR` (and optionally `LOCAL_EMBEDDING_DIR` for a local `SentenceTransformer` model directory) in the backend environment to the absolute model folder and restart FastAPI. Keep weights outside the repository. The assistant classifies question intent, scores passages locally, checks scheme-specific isolation, and extracts verbatim highlights via `LOCAL_MODEL_DIR`. If official passages do not cover the requested intent (for example, a missing deadline), the assistant explicitly reports that information as unavailable instead of guessing. Inference uses local files only.
+
+Repeat the 67-question multilingual evaluation suite across all 6 languages (`en`, `hi`, `mr`, `bn`, `gu`, `ta`):
+
+```powershell
+Set-Location schemesathi_backend
+python eval_local_ai.py
+```
+
+### Candidate rules batch (pending review)
+
+`schemesathi_backend/candidate_rules_batch.json` prepares unapproved official Central, Madhya Pradesh, and Rajasthan candidates (`approval_status="pending_review"`, `rule_version=1`) with verified primary `.gov.in`/`.nic.in` source URLs, exact quotations, conditions, exceptions, boundary test cases, and required documents. Candidates remain unapproved until inspected by an authorized reviewer via `publish_catalogue.py` or `POST /admin/schemes/{scheme_key}/review`.
 
 ## Tests
 
-The backend suite requires a running disposable MongoDB server. It defaults to loopback port 27017, uses a randomly named database and drops that database at teardown. Use `TEST_MONGO_URI` only with a designated test deployment.
+The backend suite requires a running disposable MongoDB server (for example a temporary local `mongod --dbpath <temp_dir> --bind_ip 127.0.0.1 --port 27017` instance outside the repository). It defaults to loopback port 27017, uses a randomly named database, and drops that database at teardown. Never point `TEST_MONGO_URI` at the production Atlas deployment.
 
 ```powershell
 Set-Location schemesathi_backend

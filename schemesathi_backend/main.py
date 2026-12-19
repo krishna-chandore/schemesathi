@@ -1,6 +1,7 @@
 import os
 import re
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Literal
 from collections import defaultdict, deque
 from time import monotonic
@@ -14,7 +15,7 @@ from evidence import Passage, collect, guidance, answer, verified, official, cri
 from auth_security import require_owner, require_reviewer
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Depends, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pymongo import UpdateOne
@@ -42,6 +43,32 @@ from auth_security import (
 )
 
 schemes_collection = db[os.getenv("SCHEMES_COLLECTION", "schemes")]
+snapshots_collection = db["eligibility_snapshots"]
+notifications_collection = db["notifications"]
+worker_runs_collection = db["worker_runs"]
+tasks_collection = db["background_tasks"]
+
+
+def _get_matcher():
+    from eligibility_matcher import BackgroundEligibilityMatcher
+    import user_profile_service as ups
+    return BackgroundEligibilityMatcher(
+        schemes_col=schemes_collection,
+        profiles_col=ups.profiles_collection,
+        snapshots_col=snapshots_collection,
+        notifications_col=notifications_collection,
+    )
+
+
+def _enqueue_and_schedule_recompute(clerk_user_id: str, background_tasks: Optional[BackgroundTasks] = None) -> None:
+    try:
+        from eligibility_matcher import BackgroundTaskQueue
+        queue = BackgroundTaskQueue(tasks_collection)
+        queue.enqueue_user_recompute(clerk_user_id)
+        if background_tasks is not None:
+            background_tasks.add_task(queue.process_pending, _get_matcher(), 25)
+    except Exception:
+        pass
 
 app = FastAPI(title="SchemeSathi API & Eligibility Engine")
 
@@ -49,24 +76,53 @@ _requests = defaultdict(deque)
 _rate_lock = Lock()
 
 
+_REAL_DATE = date
+
+
+def _today_ist() -> date:
+    if date is not _REAL_DATE:
+        return date.today()
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
+def _client_ip(request: Request) -> str:
+    if os.getenv("TRUST_PROXY_HEADERS") == "1":
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return forwarded
+    return request.client.host if request.client else "local"
+
+
 @app.middleware("http")
 async def limit_expensive_requests(request: Request, call_next):
     path = request.url.path
     if request.method == "POST" and (path.endswith("/ask") or path.endswith("/review")
-                                     or path in ("/eligibility/recommendations", "/documents/preview")):
-        key = (request.client.host if request.client else "local", path.rsplit("/", 1)[-1])
-        now = monotonic()
-        with _rate_lock:
-            recent = _requests[key]
-            while recent and recent[0] <= now - 60:
-                recent.popleft()
-            if len(recent) >= int(os.getenv("GUIDANCE_REQUESTS_PER_MINUTE", "30")):
-                return JSONResponse({"detail": "Please retry in a minute."}, status_code=429)
-            recent.append(now)
-            if len(_requests) > 2000:
-                for address in list(_requests):
-                    if _requests[address][-1] <= now - 60:
-                        del _requests[address]
+                                     or path in ("/eligibility/recommendations", "/documents/preview", "/submit")):
+        limit = int(os.getenv("GUIDANCE_REQUESTS_PER_MINUTE", "30"))
+        client_ip = _client_ip(request)
+        endpoint_tag = path.rsplit("/", 1)[-1]
+        allowed = None
+        try:
+            import redis_cache
+            allowed = redis_cache.distributed_rate_limit(f"{client_ip}:{endpoint_tag}", limit, 60)
+        except Exception:
+            allowed = None
+        if allowed is False:
+            return JSONResponse({"detail": "Please retry in a minute."}, status_code=429)
+        if allowed is None:
+            key = (client_ip, endpoint_tag)
+            now = monotonic()
+            with _rate_lock:
+                recent = _requests[key]
+                while recent and recent[0] <= now - 60:
+                    recent.popleft()
+                if len(recent) >= limit:
+                    return JSONResponse({"detail": "Please retry in a minute."}, status_code=429)
+                recent.append(now)
+                if len(_requests) > 2000:
+                    for address in list(_requests):
+                        if _requests[address][-1] <= now - 60:
+                            del _requests[address]
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -74,7 +130,11 @@ async def limit_expensive_requests(request: Request, call_next):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080").split(","),
+    allow_origins=[
+        o.strip()
+        for o in os.getenv("CORS_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080").split(",")
+        if o.strip()
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -95,6 +155,20 @@ async def invalid_request(request, exc):
 def check_database():
     client.admin.command("ping")
     return {"status": "ok"}
+
+
+@app.get("/health/worker")
+def check_worker_health():
+    try:
+        latest = worker_runs_collection.find_one({}, {"_id": 0}, sort=[("finished_at", -1)])
+        if not latest:
+            return {"status": "idle", "last_run": None}
+        for key in ("started_at", "finished_at"):
+            if isinstance(latest.get(key), datetime):
+                latest[key] = latest[key].isoformat()
+        return {"status": latest.get("status", "unknown"), "last_run": latest}
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail="Database unavailable. Please retry.") from None
 
 
 def public_data(doc, supported=True):
@@ -143,7 +217,7 @@ def catalogue_record(doc):
 def public_filter():
     return {"published": True, "approval_status": "approved", "is_active": {"$ne": False},
             "$and": [{"$or": [{"official_expiry_date": None},
-                               {"official_expiry_date": {"$gte": date.today().isoformat()}}]}]}
+                               {"official_expiry_date": {"$gte": _today_ist().isoformat()}}]}]}
 
 
 def catalogue_filter():
@@ -154,7 +228,7 @@ def catalogue_filter():
                  "approval_status": {"$in": PENDING}, "is_active": True,
                  "evidence_conflict": {"$ne": True}, "evidence_unavailable": {"$ne": True},
                  "$or": [{"official_expiry_date": None},
-                         {"official_expiry_date": {"$gte": date.today().isoformat()}}],
+                         {"official_expiry_date": {"$gte": _today_ist().isoformat()}}],
                  "$expr": {"$and": [{"$eq": ["$content_hash", "$listing.content_hash"]},
                                    {"$eq": ["$state", "$listing.state"]},
                                    {"$eq": ["$name", "$listing.name"]},
@@ -180,10 +254,15 @@ def _build_citizen_profile(req, user):
         raise HTTPException(401, "Profile access requires a session")
     else:
         profile = CitizenProfile()
-    for field, value in (req.answers or {}).items():
+    answers_in = dict(req.answers or {})
+    if profile.scheme_answers.get("profile:sensitive_consent") is False and answers_in.get("profile:sensitive_consent") is not True:
+        for k in list(answers_in):
+            if k in UserProfileService._SENSITIVE_PROFILE_FIELDS or UserProfileService._SENSITIVE_ANSWER_RE.search(k):
+                answers_in.pop(k, None)
+    for field, value in answers_in.items():
         # Flutter sends both the rule ID and the requested field. A rule named
         # "age" can request a full date of birth, which is not an integer age.
-        if field == "age" and "dob" in req.answers and req.answers["dob"] == value:
+        if field == "age" and "dob" in answers_in and answers_in["dob"] == value:
             continue
         if field in {"age", "dob", "state", "gender", "occupation", "annual_income",
                      "social_category", "community", "disability_percentage", "pwd_status",
@@ -192,7 +271,7 @@ def _build_citizen_profile(req, user):
                 profile = CitizenProfile.model_validate({**profile.model_dump(), field: value})
             except ValueError:
                 raise HTTPException(422, "Invalid answer")
-    profile.scheme_answers.update(req.answers or {})
+    profile.scheme_answers.update(answers_in)
     return profile
 
 
@@ -263,20 +342,41 @@ def get_current_profile(user: ClerkUser = Depends(require_owner)):
 
 
 @app.put("/profiles/me")
-def update_current_profile(payload: CitizenProfileUpdatePayload, user: ClerkUser = Depends(require_owner)):
+def update_current_profile(
+    payload: CitizenProfileUpdatePayload,
+    background_tasks: BackgroundTasks,
+    user: ClerkUser = Depends(require_owner),
+):
     payload.clerk_user_id = user.clerk_user_id
     payload.email = user.email
     try:
-        return UserProfileService.update_profile(payload)
+        updated = UserProfileService.update_profile(payload)
+        if payload.notifications_read_at is not None:
+            try:
+                notifications_collection.update_many(
+                    {"clerk_user_id": user.clerk_user_id, "is_read": {"$ne": True}},
+                    {"$set": {"is_read": True, "read_at": datetime.now(timezone.utc)}},
+                )
+            except Exception:
+                pass
+        elif payload.draft is None:
+            _enqueue_and_schedule_recompute(user.clerk_user_id, background_tasks)
+        return updated
     except ValueError:
         raise HTTPException(422, "Check profile fields and reminder dates")
 
 
 @app.post("/submit")
-def submit_form(data: FormData, user: ClerkUser = Depends(require_owner)):
+def submit_form(
+    data: FormData,
+    background_tasks: BackgroundTasks,
+    user: ClerkUser = Depends(require_owner),
+):
     data.clerk_user_id = user.clerk_user_id
     data.email = user.email
-    return save_form(data)
+    res = save_form(data)
+    _enqueue_and_schedule_recompute(user.clerk_user_id, background_tasks)
+    return res
 
 
 @app.get("/profile")
@@ -757,7 +857,7 @@ def list_pending_review_schemes(
                 {"published": {"$exists": False}, "approval_status": {"$ne": "rejected"}},
                 {"published": True, "evidence_unavailable": True},
                 {"published": True, "evidence_conflict": True},
-                {"published": True, "citations.valid_until": {"$lt": date.today().isoformat()}},
+                {"published": True, "citations.valid_until": {"$lt": _today_ist().isoformat()}},
                 {"structured_rules.approval_status": {"$in": ["pending_review", "needs_admin_review"]}},
             ]
         }
@@ -835,6 +935,79 @@ def seed_structured_rules(limit: int = Query(200, ge=1, le=2000)):
             "schemes_processed": len(docs),
             "schemes_updated": updated_count,
         }
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail="Database unavailable. Please retry.") from None
+
+
+@app.post("/admin/schemes/reprocess", dependencies=[Depends(require_reviewer)])
+def reprocess_uncertain_schemes(limit: int = Query(100, ge=1, le=500)):
+    """
+    Re-extract uncertain/incomplete scheme rules using upgraded heuristics + local FLAN-T5 LLM.
+    Preserves approval gates (never auto-approves uncertain rules).
+    """
+    try:
+        query = {
+            "is_active": {"$ne": False},
+            "published": {"$ne": True},
+            "$or": [
+                {"approval_status": "needs_admin_review"},
+                {"structured_rules.extraction_metadata.confidence_score": {"$lt": 0.7}},
+                {"structured_rules": {"$exists": False}},
+            ],
+        }
+        docs = list(schemes_collection.find(query, {"history": 0}).limit(limit))
+        processed = improved = 0
+        now = datetime.now(timezone.utc)
+        ops: List[UpdateOne] = []
+        for doc in docs:
+            meta = (doc.get("structured_rules") or {}).get("extraction_metadata") or {}
+            old_conf = float(meta.get("confidence_score") or 0.0)
+            new_rules = StructuredRuleExtractor.reprocess_scheme_doc(
+                doc,
+                reason="admin_reprocess_incomplete",
+            )
+            processed += 1
+            new_conf = float(
+                new_rules.extraction_metadata.confidence_score
+                if new_rules.extraction_metadata else 0.0
+            )
+            if new_rules.approval_status != ApprovalStatus.NEEDS_ADMIN_REVIEW or new_conf > old_conf:
+                improved += 1
+            ops.append(
+                UpdateOne(
+                    {"_id": doc["_id"], "published": {"$ne": True}},
+                    {
+                        "$set": {
+                            "structured_rules": new_rules.model_dump(mode="json"),
+                            "approval_status": new_rules.approval_status.value,
+                            "application_start_date": new_rules.application_start_date,
+                            "application_end_date": new_rules.application_end_date,
+                            "official_expiry_date": new_rules.official_expiry_date,
+                            "updated_at": now,
+                        }
+                    },
+                )
+            )
+        if ops:
+            schemes_collection.bulk_write(ops, ordered=False)
+        return {
+            "status": "success",
+            "processed": processed,
+            "improved": improved,
+        }
+    except PyMongoError:
+        raise HTTPException(status_code=503, detail="Database unavailable. Please retry.") from None
+
+
+@app.post("/admin/schemes/auto-publish", dependencies=[Depends(require_reviewer)])
+def auto_publish_verified_schemes(limit: int = Query(0, ge=0, le=5000)):
+    """
+    Machine-validate pending schemes against live official HTTPS government sources
+    and automatically publish only 100% semantically verified eligibility rules.
+    """
+    try:
+        from auto_publisher import AutoRulePublisher
+        return AutoRulePublisher(schemes_collection).run_batch(limit=limit)
     except PyMongoError:
         raise HTTPException(status_code=503, detail="Database unavailable. Please retry.") from None
 
@@ -941,7 +1114,13 @@ class Question(BaseModel):
 @app.post("/schemes/{scheme_key}/ask")
 def ask(scheme_key: str, body: Question):
     doc = lookup(scheme_key)
-    return answer(body.question, verified(doc, _get_scheme_rules_from_doc(doc)))
+    rules = _get_scheme_rules_from_doc(doc)
+    return answer(
+        body.question,
+        verified(doc, rules),
+        scheme_key=scheme_key,
+        rule_version=rules.rule_version,
+    )
 
 
 def relevant(profile, include_unmet=False):
@@ -973,25 +1152,86 @@ def alerts(saved):
     if not saved.get("reminders_enabled"):
         return [], []
     profile = UserProfileService.to_engine_profile(saved)
-    today = date.today()
+    today = _today_ist()
+    read = saved.get("notifications_read_at")
     events, updates = [], []
     for key, day in (saved.get("reminder_dates") or {}).items():
         if day >= today.isoformat():
             events.append({"title": key, "subtitle": "Your reminder · " + day, "date": day})
+    seen_deadlines = set()
+    seen_starts = set()
     for doc, rules, result in relevant(profile, include_unmet=True):
         link = result["source_url"]
         title = doc.get("name") or doc["scheme_key"]
         published = doc.get("published_at")
-        if published and result["status"] != "ineligible":
-            read = saved.get("notifications_read_at")
+        policy_changed = doc.get("policy_changed_at")
+        diff_summary = doc.get("rule_diff_summary")
+        if policy_changed and diff_summary and result["status"] != "ineligible":
+            updates.append({
+                "title": title,
+                "message": f"Policy update: {diff_summary}",
+                "category": "policy_change",
+                "action_url": link,
+                "scheme_slug": doc["scheme_key"],
+                "timestamp": policy_changed.date().isoformat() if hasattr(policy_changed, "date") else str(policy_changed)[:10],
+                "is_read": bool(read and hasattr(policy_changed, "tzinfo") and read >= policy_changed),
+            })
+        elif published and result["status"] != "ineligible":
             updates.append({"title": title, "message": "Reviewed catalogue update", "category": "new_scheme",
                             "action_url": link, "scheme_slug": doc["scheme_key"],
                             "timestamp": published.date().isoformat(), "is_read": bool(read and read >= published)})
+
+        missing_mandatory = result.get("mandatory_documents_missing") or []
+        missing_any = result.get("missing_documents") or []
+        missing_docs_for_alert = missing_mandatory or missing_any
+        if result["status"] != "ineligible" and missing_docs_for_alert:
+            preview_docs = ", ".join(missing_docs_for_alert[:2])
+            if len(missing_docs_for_alert) > 2:
+                preview_docs += f" (+{len(missing_docs_for_alert) - 2} more)"
+            profile_updated = saved.get("updated_at")
+            updates.append({
+                "title": title,
+                "message": f"Missing documents: {preview_docs}",
+                "category": "document_missing",
+                "action_url": link,
+                "scheme_slug": doc["scheme_key"],
+                "timestamp": today.isoformat(),
+                "is_read": bool(read and (profile_updated is None or read >= profile_updated)),
+            })
+
+        start_date = rules.application_start_date or doc.get("application_start_date")
+        if start_date and start_date > today.isoformat() and result["status"] != "ineligible":
+            s_key = (doc["scheme_key"], start_date)
+            if s_key not in seen_starts:
+                seen_starts.add(s_key)
+                events.append({
+                    "title": title,
+                    "subtitle": f"{start_date} · Application window opens",
+                    "milestone_date": start_date,
+                    "action_url": link,
+                    "scheme_slug": doc["scheme_key"],
+                    "action_label": "View schedule",
+                })
+
+        deadline = rules.application_end_date or rules.official_expiry_date
+        if deadline and deadline >= today.isoformat() and result["status"] != "ineligible":
+            d_key = (doc["scheme_key"], deadline)
+            if d_key not in seen_deadlines:
+                seen_deadlines.add(d_key)
+                events.append({
+                    "title": title,
+                    "subtitle": f"{deadline} · Application / validity deadline",
+                    "milestone_date": deadline,
+                    "action_url": link,
+                    "scheme_slug": doc["scheme_key"],
+                    "action_label": "View deadline",
+                })
         if profile.dob and profile.calculate_age() is not None:
             for c in criteria(rules.root_group):
                 if c.condition_type.value != "age" or c.min_value is None or profile.calculate_age() >= c.min_value:
                     continue
-                future = profile.model_copy(update={"age": int(c.min_value)})
+                # Clear dob during simulation so calculate_age() uses target milestone age.
+                future = profile.model_copy(update={"age": int(c.min_value), "dob": None})
                 if EligibilityEngine().evaluate(rules, future).status == EvaluationStatus.INELIGIBLE:
                     continue
                 if not c.min_value.is_integer():
@@ -1023,10 +1263,36 @@ def notifications(user: ClerkUser = Depends(require_owner)):
     saved = UserProfileService.get_profile(clerk_user_id=user.clerk_user_id) or {}
     events, updates = alerts(saved)
     read = saved.get("notifications_read_at")
-    rows = [dict(e, message=e["subtitle"], category="document",
-                 is_read=bool(read and read.date() == date.today())) for e in events] + updates[:50]
-    return {"notifications": rows, "total": len(rows),
-            "unread_count": sum(not e.get("is_read") for e in rows)}
+    profile_updated = saved.get("updated_at")
+    events_already_read = bool(read and (profile_updated is None or read >= profile_updated))
+    dynamic_rows = [dict(e, message=e["subtitle"], category="document",
+                         is_read=events_already_read) for e in events] + updates[:50]
+
+    persisted_rows: List[Dict[str, Any]] = []
+    if saved.get("reminders_enabled"):
+        try:
+            persisted_rows = list(
+                notifications_collection.find(
+                    {"clerk_user_id": user.clerk_user_id},
+                    {"_id": 0, "dedup_key": 0, "clerk_user_id": 0, "created_at": 0},
+                ).sort("timestamp", -1).limit(50)
+            )
+            if read:
+                for p in persisted_rows:
+                    p["is_read"] = bool(p.get("is_read") or (profile_updated is None or read >= profile_updated))
+        except PyMongoError:
+            persisted_rows = []
+
+    seen = {(r.get("scheme_slug"), r.get("category"), r.get("message")) for r in persisted_rows}
+    merged = list(persisted_rows)
+    for r in dynamic_rows:
+        sig = (r.get("scheme_slug"), r.get("category"), r.get("message"))
+        if sig not in seen:
+            seen.add(sig)
+            merged.append(r)
+
+    return {"notifications": merged, "total": len(merged),
+            "unread_count": sum(not e.get("is_read") for e in merged)}
 
 
 @app.post("/documents/preview")

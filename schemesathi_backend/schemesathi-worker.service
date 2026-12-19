@@ -1,0 +1,17 @@
+[Unit]
+Description=SchemeSathi Autonomous Scheme Updater & Eligibility Worker
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/schemesathi/schemesathi_backend
+EnvironmentFile=/opt/schemesathi/schemesathi_backend/.env
+ExecStart=/opt/schemesathi/venv/bin/python scheme_updater_worker.py --pipeline
+Restart=always
+RestartSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

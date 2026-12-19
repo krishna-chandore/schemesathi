@@ -1,0 +1,1511 @@
+[
+  {
+    "scheme_key": "323b0338f3602607a7a69937351dc8bdb47547ca",
+    "title": "Marketing Incentive under National Handloom Development Programme (NHDP)",
+    "state": "Central",
+    "level": "Central",
+    "categories": [
+      "Business & Entrepreneurship",
+      "Social welfare & Empowerment"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://handlooms.nic.in/assets/img/Final%20Revised%20%20Guidelines%20NHDP%2012.04.2023.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Handloom agencies, State Handloom Corporations, Apex/Primary Weavers Cooperative Societies, or individual handloom weavers participating under NHDP (2022-23 to 2025-26).",
+    "exceptions": [
+      "Non-handloom industrial textile units are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Aadhaar-linked Bank Account",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Financial assistance for handloom marketing incentive, domestic/international expos, craft melas, and weaver welfare under NHDP.",
+    "application_process": "Submit through Office of Development Commissioner for Handlooms / State Handloom Directorate online system or prescribed local committee format.",
+    "evidence": [
+      {
+        "url": "https://handlooms.nic.in/assets/img/Final%20Revised%20%20Guidelines%20NHDP%2012.04.2023.pdf",
+        "title": "Marketing Incentive under National Handloom Development Programme (NHDP)",
+        "authority": "Ministry of Textiles, Government of India",
+        "reference": "NHDP-2023-2",
+        "section": "1. Introduction & Programme Period",
+        "page": 2,
+        "quote": "The Handloom Sector is one of the largest unorganized economic activities and it constitutes an integral part of the rural and semi-rural livelihood engaging over 35 lakh persons. The sector engages over 25 lakh female weavers and allied workers which makes it",
+        "page_hash": "d9500628e64eb8b0f0203fe1a9c21cfaf2618ee7c879052a0177cf9b3570a6c9",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "nhdp_state",
+          "nhdp_occ"
+        ],
+        "documents": [
+          "Aadhaar Card",
+          "Aadhaar-linked Bank Account"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "323b0338f3602607a7a69937351dc8bdb47547ca",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://handlooms.nic.in/assets/img/Final%20Revised%20%20Guidelines%20NHDP%2012.04.2023.pdf",
+      "original_eligibility_text": "Handloom agencies, State Handloom Corporations, Apex/Primary Weavers Cooperative Societies, or individual handloom weavers participating under NHDP (2022-23 to 2025-26).",
+      "original_documents_text": "Aadhaar Card, Aadhaar-linked Bank Account",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "nhdp_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Open across All India",
+            "allowed_values": [
+              "All India"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "nhdp_occ",
+            "condition_type": "occupation",
+            "field_name": "occupation",
+            "description": "Handloom weaver / Self-Employed / Business Owner / Artisan",
+            "allowed_values": [
+              "Self-Employed",
+              "Business Owner",
+              "Other"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Aadhaar-linked Bank Account",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Madhya Pradesh",
+          "occupation": "Self-Employed"
+        },
+        "expected_status": "eligible",
+        "note": "Eligible weaver occupation in India"
+      },
+      {
+        "profile": {
+          "state": "Rajasthan",
+          "occupation": "Student"
+        },
+        "expected_status": "ineligible",
+        "note": "Non-handloom student rejected cleanly"
+      }
+    ]
+  },
+  {
+    "scheme_key": "e3c96960cb7aa6346f57a6a56d9bc0cd98fa5bd6",
+    "title": "BSR Fellowship Scheme for Science Students - UGC",
+    "state": "Central",
+    "level": "Central",
+    "categories": [
+      "Education & Learning",
+      "Science, IT & Communications"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://www.ugc.gov.in/pdfnews/9779504_BSR-fellowship.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Candidates selected for registering to the Ph.D. programme in Sciences, Bio-Sciences, Agricultural Sciences, or Engineering Sciences through regular university admission.",
+    "exceptions": [
+      "Candidates not admitted to Ph.D. science/engineering/agricultural departments under UGC notification are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "College Bonafide Certificate",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Fellowship for JRF/SRF research tenure up to five years (Rs 24,800/27,900 pm GATE/NET qualified; Rs 21,700/24,800 pm others) plus contingency grant.",
+    "application_process": "Apply through eligible university departments under UGC BSR Guidelines.",
+    "evidence": [
+      {
+        "url": "https://www.ugc.gov.in/pdfnews/9779504_BSR-fellowship.pdf",
+        "title": "BSR Fellowship Scheme for Science Students - UGC",
+        "authority": "University Grants Commission (UGC)",
+        "reference": "UGC-BSR-1",
+        "section": "1. Introduction & Eligibility",
+        "page": 1,
+        "quote": "Guidelines for BSR Fellowships in Sciences for Students (Applicable to all Departments of Sciences, Bio-Sciences, Agricultural Sciences, Engineering Sciences of the eligible Universities) 1. Introduction The Research Fellowship in Sciences for meritorious stud",
+        "page_hash": "d8874825b375f4abcd06bc53313542cc47056b43bab8067928dabfae00d133ff",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "bsr_occ",
+          "bsr_edu"
+        ],
+        "documents": [
+          "Aadhaar Card",
+          "College Bonafide Certificate"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "e3c96960cb7aa6346f57a6a56d9bc0cd98fa5bd6",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://www.ugc.gov.in/pdfnews/9779504_BSR-fellowship.pdf",
+      "original_eligibility_text": "Candidates selected for registering to the Ph.D. programme in Sciences, Bio-Sciences, Agricultural Sciences, or Engineering Sciences through regular university admission.",
+      "original_documents_text": "Aadhaar Card, College Bonafide Certificate",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "bsr_occ",
+            "condition_type": "occupation",
+            "field_name": "occupation",
+            "description": "Must be a Student / Ph.D. research scholar",
+            "allowed_values": [
+              "Student"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "bsr_edu",
+            "condition_type": "education",
+            "field_name": "education_course",
+            "description": "Enrolled in Ph.D. in Sciences / Engineering / Bio-Sciences / Agriculture",
+            "allowed_values": [
+              "Ph.D.",
+              "PhD Science",
+              "Doctorate"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "College Bonafide Certificate",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "occupation": "Student",
+          "education_course": "Ph.D."
+        },
+        "expected_status": "eligible",
+        "note": "PhD student meets rules"
+      },
+      {
+        "profile": {
+          "occupation": "Farmer",
+          "education_course": "Ph.D."
+        },
+        "expected_status": "ineligible",
+        "note": "Non-student ineligible"
+      },
+      {
+        "profile": {
+          "occupation": "Student"
+        },
+        "expected_status": "needs_more_information",
+        "note": "Missing course requests clarification"
+      }
+    ]
+  },
+  {
+    "scheme_key": "9d34960079b1ea8e678c41826e9c151bae746614",
+    "title": "Assistance to Voluntary Organisations for Promotion of Official Languages in the Field of Law",
+    "state": "Central",
+    "level": "Central",
+    "categories": [
+      "Public Safety,Law & Justice"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://www.legislative.gov.in/static/uploads/2025/07/71d6d251531656818d22b048aa08fff8.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Registered voluntary organisations/institutions propagating legal literature in Hindi or regional official languages.",
+    "exceptions": [
+      "For-profit commercial entities without official language propagation project are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "PAN Card",
+        "mandatory_at_application": false
+      }
+    ],
+    "benefits": "Financial assistance grant from Ministry of Law & Justice, Official Languages Wing.",
+    "application_process": "Submit application in duplicate to Joint Secretary & Legislative Counsel, Official Languages Wing, Shastri Bhawan, New Delhi.",
+    "evidence": [
+      {
+        "url": "https://www.legislative.gov.in/static/uploads/2025/07/71d6d251531656818d22b048aa08fff8.pdf",
+        "title": "Assistance to Voluntary Organisations for Promotion of Official Languages in the Field of Law",
+        "authority": "Ministry of Law and Justice, Legislative Department",
+        "reference": "MLJ-OLW-2025",
+        "section": "Grant Application",
+        "page": 1,
+        "quote": "Grants under the scheme of Assistance to Voluntary Organisations for Promotion of the Official Languages in the field of law. Sir, I submit herewith an application in duplicate for grant under the scheme entitled \"Assistance to Voluntary Organisations for Prom",
+        "page_hash": "178be571c1b3707f9c7c6501ec3c1830a2f04a882828718322b62e608591e57f",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "law_org"
+        ],
+        "documents": [
+          "PAN Card"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "9d34960079b1ea8e678c41826e9c151bae746614",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://www.legislative.gov.in/static/uploads/2025/07/71d6d251531656818d22b048aa08fff8.pdf",
+      "original_eligibility_text": "Registered voluntary organisations/institutions propagating legal literature in Hindi or regional official languages.",
+      "original_documents_text": "PAN Card",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "law_org",
+            "condition_type": "custom",
+            "field_name": "voluntary_org_registered",
+            "description": "Registered voluntary organisation promoting official legal languages",
+            "exact_value": true,
+            "question": "Are you applying on behalf of a registered voluntary organisation propagating legal literature?",
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "PAN Card",
+          "mandatory_at_application": false
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "scheme_answers": {
+            "law_org": true
+          }
+        },
+        "expected_status": "eligible",
+        "note": "Voluntary org confirmed"
+      },
+      {
+        "profile": {
+          "scheme_answers": {
+            "law_org": false
+          }
+        },
+        "expected_status": "ineligible",
+        "note": "Individual applicant excluded"
+      },
+      {
+        "profile": {},
+        "expected_status": "needs_more_information",
+        "note": "Asks follow-up when unknown"
+      }
+    ]
+  },
+  {
+    "scheme_key": "4f6946cbf023e9439a4cef26f375810c29773490",
+    "title": "Electronic Manufacturing Clusters (EMC) Scheme",
+    "state": "Central",
+    "level": "Central",
+    "categories": [
+      "Business & Entrepreneurship",
+      "Science, IT & Communications"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://www.meity.gov.in/static/uploads/2025/02/a18bed57594e0a832ec79b029d7e65e2.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Chief Promoter (individual, registered company/society, industry association, R&D institution, or State/Local agency) forming an SPV for Greenfield or Brownfield EMC in ESDM sector.",
+    "exceptions": [
+      "Non-ESDM sectors outside notified EMC guidelines are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "PAN Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "MSME Udyam Registration",
+        "mandatory_at_application": false
+      }
+    ],
+    "benefits": "Grant assistance for world-class ESDM cluster infrastructure and Common Facility Centres.",
+    "application_process": "Submit Preliminary Application in prescribed format to MeitY / DeitY.",
+    "evidence": [
+      {
+        "url": "https://www.meity.gov.in/static/uploads/2025/02/a18bed57594e0a832ec79b029d7e65e2.pdf",
+        "title": "Electronic Manufacturing Clusters (EMC) Scheme",
+        "authority": "Ministry of Electronics and Information Technology (MeitY)",
+        "reference": "8(50)/2011-IPHW",
+        "section": "2.3 Chief Promoter Eligibility",
+        "page": 2,
+        "quote": "A Chief Promoter may be an individual, registered company or society, industry association, financial institution, R & D institution, State or Local government or their agencies or a unit /units within the EMC. 2.4. Electronics Manufacturing Cluster: Electroni",
+        "page_hash": "e46c594f6f44915e9f8af6736b9254dd6f6d01ff0b9a36ace60f66dba2b0d07d",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "emc_spv"
+        ],
+        "documents": [
+          "PAN Card",
+          "MSME Udyam Registration"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "4f6946cbf023e9439a4cef26f375810c29773490",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://www.meity.gov.in/static/uploads/2025/02/a18bed57594e0a832ec79b029d7e65e2.pdf",
+      "original_eligibility_text": "Chief Promoter (individual, registered company/society, industry association, R&D institution, or State/Local agency) forming an SPV for Greenfield or Brownfield EMC in ESDM sector.",
+      "original_documents_text": "PAN Card, MSME Udyam Registration",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "emc_spv",
+            "condition_type": "custom",
+            "field_name": "spv_formed_for_esdm",
+            "description": "Chief Promoter forming an SPV for ESDM infrastructure project",
+            "exact_value": true,
+            "question": "Have you formed or initiated an SPV for an ESDM Electronics Manufacturing Cluster project?",
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "PAN Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "MSME Udyam Registration",
+          "mandatory_at_application": false
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "scheme_answers": {
+            "emc_spv": true
+          }
+        },
+        "expected_status": "eligible",
+        "note": "SPV promoter eligible"
+      },
+      {
+        "profile": {
+          "scheme_answers": {
+            "emc_spv": false
+          }
+        },
+        "expected_status": "ineligible",
+        "note": "No SPV excluded"
+      }
+    ]
+  },
+  {
+    "scheme_key": "txc_powerloom_jby_candidate",
+    "title": "Group Insurance Scheme for Powerloom Weavers (Janashree Bima Yojana)",
+    "state": "Central",
+    "level": "Central",
+    "categories": [
+      "Social welfare & Empowerment",
+      "Banking,Financial Services and Insurance"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://www.txcindia.gov.in/html/Format1.PDF",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Economically poor powerloom workers falling Below Poverty Line (BPL) or marginal category.",
+    "exceptions": [
+      "Non-powerloom workers or those above notified income cut-off are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "BPL Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Group life and accident insurance cover under JBY with Rs 40/- member contribution.",
+    "application_process": "Apply to Officer-In-Charge, Regional Office / Powerloom Service Centre of Office of Textile Commissioner.",
+    "evidence": [
+      {
+        "url": "https://www.txcindia.gov.in/html/Format1.PDF",
+        "title": "Group Insurance Scheme for Powerloom Weavers (Janashree Bima Yojana)",
+        "authority": "Office of the Textile Commissioner, Ministry of Textiles",
+        "reference": "TXC-JBY-1",
+        "section": "Application Format",
+        "page": 1,
+        "quote": "APPLICATION FOR GROUP INSURANCE SCHEME FOR POWERLOOM WORKERS [for Janashree Bima Yojana (JBY)] To The Officer-In-Charge, Regional Office/Powerloom Service Centre of the Office of the Textile Commissioner, Govt. of India, ________________ Sir, I, ______________",
+        "page_hash": "0e3a5d141ae79c1dc4b363e9c42e0040a08d97f7a00645273afae97862689428",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "pl_bpl"
+        ],
+        "documents": [
+          "BPL Card",
+          "Aadhaar Card"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "txc_powerloom_jby_candidate",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://www.txcindia.gov.in/html/Format1.PDF",
+      "original_eligibility_text": "Economically poor powerloom workers falling Below Poverty Line (BPL) or marginal category.",
+      "original_documents_text": "BPL Card, Aadhaar Card",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "pl_bpl",
+            "condition_type": "custom",
+            "field_name": "bpl_or_low_income_powerloom",
+            "description": "Economically poor powerloom worker",
+            "exact_value": true,
+            "question": "Are you an economically poor powerloom worker?",
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "BPL Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "scheme_answers": {
+            "pl_bpl": true
+          }
+        },
+        "expected_status": "eligible",
+        "note": "Powerloom worker confirmed"
+      },
+      {
+        "profile": {
+          "scheme_answers": {
+            "pl_bpl": false
+          }
+        },
+        "expected_status": "ineligible",
+        "note": "Non-worker excluded"
+      }
+    ]
+  },
+  {
+    "scheme_key": "nsp_pmusp_disability_candidate",
+    "title": "National Scholarship Portal (NSP) — Disabled Student UDID & PM-USP Portal Guidance",
+    "state": "Central",
+    "level": "Central",
+    "categories": [
+      "Education & Learning"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://scholarships.gov.in/",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Disabled students applying on NSP must first log into UDID portal and consent to share UDID details; fresh applications note state-specific exclusions for Rajasthan, Keralam, and Karnataka under specified pre-matric/post-matric windows.",
+    "exceptions": [
+      "Students failing to consent to share UDID details on UDID portal cannot submit NSP disabled student applications."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "UDID Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "College Bonafide Certificate",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Central Sector and disability-targeted scholarship access via One Time Registration (OTR) on scholarships.gov.in.",
+    "application_process": "Complete OTR on NSP portal, link Aadhaar-seeded bank account, and provide UDID consent.",
+    "evidence": [
+      {
+        "url": "https://scholarships.gov.in/",
+        "title": "National Scholarship Portal (NSP) — Disabled Student UDID & PM-USP Portal Guidance",
+        "authority": "Ministry of Electronics & Information Technology / NSP",
+        "reference": "NSP-2026-UDID",
+        "section": "NSP Portal Announcements",
+        "page": null,
+        "quote": "All disabled students must first login in the UDID portal and provide consent to share their UDID details and then submit application in NSP. Otherwise, they will not be able to submit their application. Renewal applications for the \"PM-USP – Central Sector Sc",
+        "page_hash": "efa610ab85858dae417890bb851dfb0e8dcf51ce016ee05c60519b18271b5786",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "nsp_occ",
+          "nsp_pwd"
+        ],
+        "documents": [
+          "UDID Card",
+          "Aadhaar Card",
+          "College Bonafide Certificate"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "nsp_pmusp_disability_candidate",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://scholarships.gov.in/",
+      "original_eligibility_text": "Disabled students applying on NSP must first log into UDID portal and consent to share UDID details; fresh applications note state-specific exclusions for Rajasthan, Keralam, and Karnataka under specified pre-matric/post-matric windows.",
+      "original_documents_text": "UDID Card, Aadhaar Card, College Bonafide Certificate",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "nsp_occ",
+            "condition_type": "occupation",
+            "field_name": "occupation",
+            "description": "Must be a Student",
+            "allowed_values": [
+              "Student"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "nsp_pwd",
+            "condition_type": "disability",
+            "field_name": "pwd_status",
+            "description": "Student with Disability (UDID consent required)",
+            "allowed_values": [
+              "Yes"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "UDID Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "College Bonafide Certificate",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "occupation": "Student",
+          "pwd_status": "Yes"
+        },
+        "expected_status": "eligible",
+        "note": "Disabled student meets baseline check"
+      },
+      {
+        "profile": {
+          "occupation": "Student",
+          "pwd_status": "No"
+        },
+        "expected_status": "ineligible",
+        "note": "Non-PwD student excluded for PwD track"
+      }
+    ]
+  },
+  {
+    "scheme_key": "mp_samagra_social_security_candidate",
+    "title": "Madhya Pradesh Samagra Social Security Pension Service",
+    "state": "Madhya Pradesh",
+    "level": "State",
+    "categories": [
+      "Social welfare & Empowerment"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://vidisha.nic.in/en/service/social-security/",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Permanent resident citizens/families of Madhya Pradesh registered with Samagra Family ID and Samagra Member ID.",
+    "exceptions": [
+      "Residents outside Madhya Pradesh without MP domicile are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Samagra Family ID",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Domicile Certificate",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "State Social Security pension enrolment and verification through Samagra Portal and Lokseva Kendra.",
+    "application_process": "Verify Samagra Family & Member ID at samagra.gov.in and apply at District Lokseva Kendra / Gram Panchayat.",
+    "evidence": [
+      {
+        "url": "https://vidisha.nic.in/en/service/social-security/",
+        "title": "Madhya Pradesh Samagra Social Security Pension Service",
+        "authority": "District Administration Vidisha, Government of Madhya Pradesh (NIC)",
+        "reference": "MP-VIDISHA-SSSM",
+        "section": "Social Security Samagra Portal",
+        "page": null,
+        "quote": "Madhya Pradesh Government has been assigned a SAMAGRA ID to citizens of Madhya Pradesh. Every family has a SAMARGA family ID and its a family member SAMAGRA ID .Citizens can found out their family SAMAGRA ID and member SAMAGAR ID from following website. Visit ",
+        "page_hash": "ec849f0dc9c302f4a87c0ac4bef96c60bdd875072e2ab3b866d8d611fddb27ca",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "mp_ss_state"
+        ],
+        "documents": [
+          "Samagra Family ID",
+          "Aadhaar Card",
+          "Domicile Certificate"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "mp_samagra_social_security_candidate",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://vidisha.nic.in/en/service/social-security/",
+      "original_eligibility_text": "Permanent resident citizens/families of Madhya Pradesh registered with Samagra Family ID and Samagra Member ID.",
+      "original_documents_text": "Samagra Family ID, Aadhaar Card, Domicile Certificate",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "mp_ss_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Resident of Madhya Pradesh",
+            "allowed_values": [
+              "Madhya Pradesh"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Samagra Family ID",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Domicile Certificate",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Madhya Pradesh"
+        },
+        "expected_status": "eligible",
+        "note": "MP resident eligible"
+      },
+      {
+        "profile": {
+          "state": "Rajasthan"
+        },
+        "expected_status": "ineligible",
+        "note": "Out-of-state citizen excluded"
+      }
+    ]
+  },
+  {
+    "scheme_key": "f124001d2d6f773f8e387b8686f48fd4a2ef5d29",
+    "title": "Mukhyamantri Madad Yojana (Madhya Pradesh Tribal Affairs)",
+    "state": "Madhya Pradesh",
+    "level": "State",
+    "categories": [
+      "Social welfare & Empowerment",
+      "Agriculture,Rural & Environment"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://www.tribal.mp.gov.in/CMS/Uploaded%20Document/Schemes/UserManaual_Madad.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Registered tribal families of Madhya Pradesh recorded during birth/death/family registration via SPR Samagra portal.",
+    "exceptions": [
+      "Non-ST families or households outside Madhya Pradesh are excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Samagra Family ID",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Caste Certificate",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Food grain assistance and Madad Certificate issued to eligible tribal households on birth or bereavement events.",
+    "application_process": "Selection & Madad Certificate issuance completed through Gram Panchayat Secretary on spr.samagra.gov.in.",
+    "evidence": [
+      {
+        "url": "https://www.tribal.mp.gov.in/CMS/Uploaded%20Document/Schemes/UserManaual_Madad.pdf",
+        "title": "Mukhyamantri Madad Yojana (Madhya Pradesh Tribal Affairs)",
+        "authority": "Tribal Affairs Department, Government of Madhya Pradesh",
+        "reference": "MP-MADAD-PG2",
+        "section": "Gram Panchayat Secretary Workflow",
+        "page": 2,
+        "quote": "मुख्यमंत्री मदद योजना\" का लाभ देने हेतु चयन करने की प्रकिया 4. \"मुख्यमंत्री मदद योजना“ हेतु चयवनत पररिार को मदद सर्टयकिके ट प्रदाय करने की प्रकिया 5. मदद सर्टयकिके ट रीप्प्रंट करने की प्रकिया 6. अनाज़ का वितरण 7. सपोटय सेंटर 2",
+        "page_hash": "f63ec1738ec445d428e2106004d2f38757084b6f9155d339ec3bcef66fcffcad",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "mp_madad_st_state",
+          "mp_madad_cat"
+        ],
+        "documents": [
+          "Samagra Family ID",
+          "Caste Certificate"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "f124001d2d6f773f8e387b8686f48fd4a2ef5d29",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://www.tribal.mp.gov.in/CMS/Uploaded%20Document/Schemes/UserManaual_Madad.pdf",
+      "original_eligibility_text": "Registered tribal families of Madhya Pradesh recorded during birth/death/family registration via SPR Samagra portal.",
+      "original_documents_text": "Samagra Family ID, Caste Certificate",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "mp_madad_st_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Resident of Madhya Pradesh",
+            "allowed_values": [
+              "Madhya Pradesh"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "mp_madad_cat",
+            "condition_type": "category",
+            "field_name": "social_category",
+            "description": "Scheduled Tribe (ST) household",
+            "allowed_values": [
+              "ST"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Samagra Family ID",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Caste Certificate",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Madhya Pradesh",
+          "social_category": "ST"
+        },
+        "expected_status": "eligible",
+        "note": "MP ST household eligible"
+      },
+      {
+        "profile": {
+          "state": "Madhya Pradesh",
+          "social_category": "General"
+        },
+        "expected_status": "ineligible",
+        "note": "General category excluded"
+      },
+      {
+        "profile": {
+          "state": "Madhya Pradesh"
+        },
+        "expected_status": "needs_more_information",
+        "note": "Missing social_category prompts user"
+      }
+    ]
+  },
+  {
+    "scheme_key": "mp_domicile_service_candidate",
+    "title": "Madhya Pradesh Online Domicile / Residence Certificate Service (mpedistrict)",
+    "state": "Madhya Pradesh",
+    "level": "State",
+    "categories": [
+      "Public Safety,Law & Justice"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://indore.nic.in/en/service/residence-certificate/",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Citizens residing in Madhya Pradesh applying online via mpedistrict Aadhaar e-KYC OTP or Tehsil Lokseva Kendra.",
+    "exceptions": [
+      "Non-MP residents cannot obtain MP state domicile status."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Samagra Family ID",
+        "mandatory_at_application": false
+      }
+    ],
+    "benefits": "Official MP Residence / Domicile Certificate issued online for state welfare schemes and admissions.",
+    "application_process": "Visit mpedistrict.gov.in, register with Aadhaar number OTP e-KYC, or apply at Tehsil Lokseva Kendra.",
+    "evidence": [
+      {
+        "url": "https://indore.nic.in/en/service/residence-certificate/",
+        "title": "Madhya Pradesh Online Domicile / Residence Certificate Service (mpedistrict)",
+        "authority": "District Administration Indore / MP e-District (NIC)",
+        "reference": "MP-INDORE-RES",
+        "section": "Online Process via mpedistrict",
+        "page": null,
+        "quote": "Citizens can get services through online mpedistrict protal. following is the process to get online certificate – Click on http://mpedistrict.gov.in/Public/citizen_ekyc_services.aspx Register with Adhar Number, Enter Adhar number, you will get OTP on registere",
+        "page_hash": "5197973bead9de3b6cbf97153e5574f0dddf7aa118fa8811f77b02b8ea93b1c4",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "mp_res_state"
+        ],
+        "documents": [
+          "Aadhaar Card",
+          "Samagra Family ID"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "mp_domicile_service_candidate",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://indore.nic.in/en/service/residence-certificate/",
+      "original_eligibility_text": "Citizens residing in Madhya Pradesh applying online via mpedistrict Aadhaar e-KYC OTP or Tehsil Lokseva Kendra.",
+      "original_documents_text": "Aadhaar Card, Samagra Family ID",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "mp_res_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Resident of Madhya Pradesh",
+            "allowed_values": [
+              "Madhya Pradesh"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Samagra Family ID",
+          "mandatory_at_application": false
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Madhya Pradesh"
+        },
+        "expected_status": "eligible",
+        "note": "MP resident eligible"
+      },
+      {
+        "profile": {
+          "state": "Maharashtra"
+        },
+        "expected_status": "ineligible",
+        "note": "Out-of-state excluded"
+      }
+    ]
+  },
+  {
+    "scheme_key": "rj_jan_aadhaar_service_candidate",
+    "title": "Rajasthan Jan Aadhaar Yojana",
+    "state": "Rajasthan",
+    "level": "State",
+    "categories": [
+      "Social welfare & Empowerment",
+      "Banking,Financial Services and Insurance"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://janaadhaar.rajasthan.gov.in/content/raj/janaadhaar/en/about-us.html",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "All resident families of Rajasthan state under the Rajasthan Jan Aadhaar Authority Act, 2020.",
+    "exceptions": [
+      "Non-resident families outside Rajasthan are not eligible for Rajasthan Jan Aadhaar."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Aadhaar Card",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Ration Card",
+        "mandatory_at_application": false
+      }
+    ],
+    "benefits": "Unified family identity card ('one number, one card, one identity') for transparent DBT access across Rajasthan state schemes.",
+    "application_process": "Register through e-Mitra Kiosk or Rajasthan SSO portal under Rajasthan Jan Aadhaar Authority.",
+    "evidence": [
+      {
+        "url": "https://janaadhaar.rajasthan.gov.in/content/raj/janaadhaar/en/about-us.html",
+        "title": "Rajasthan Jan Aadhaar Yojana",
+        "authority": "Planning Department / Rajasthan Jan Aadhaar Authority",
+        "reference": "RJ-JANAADHAAR-2020",
+        "section": "About Us & Eligibility",
+        "page": null,
+        "quote": "Through the Rajasthan Jan Aadhaar Authority, all resident families of the state are eligible to register and obtain Jan Aadhaar card. Purpose and need 1. Preparing a database of the demographic and socio-economic information of the resident families of the sta",
+        "page_hash": "d2a2963afb1993511ff8f11ef9002b616ff46a3afa35b3ee710b3e99a71d1e0b",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "rj_ja_state"
+        ],
+        "documents": [
+          "Aadhaar Card",
+          "Ration Card"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "rj_jan_aadhaar_service_candidate",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://janaadhaar.rajasthan.gov.in/content/raj/janaadhaar/en/about-us.html",
+      "original_eligibility_text": "All resident families of Rajasthan state under the Rajasthan Jan Aadhaar Authority Act, 2020.",
+      "original_documents_text": "Aadhaar Card, Ration Card",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "rj_ja_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Resident family of Rajasthan",
+            "allowed_values": [
+              "Rajasthan"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Aadhaar Card",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Ration Card",
+          "mandatory_at_application": false
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Rajasthan"
+        },
+        "expected_status": "eligible",
+        "note": "Rajasthan resident family eligible"
+      },
+      {
+        "profile": {
+          "state": "Madhya Pradesh"
+        },
+        "expected_status": "ineligible",
+        "note": "MP resident excluded from Rajasthan Jan Aadhaar"
+      }
+    ]
+  },
+  {
+    "scheme_key": "769ca9fe7a3cd01ece0f6c50b9d550401701469c",
+    "title": "Ambedkar DBT Voucher Scheme (Rajasthan)",
+    "state": "Rajasthan",
+    "level": "State",
+    "categories": [
+      "Social welfare & Empowerment",
+      "Education & Learning"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://sje.rajasthan.gov.in/siteadmin/Uploads/202402191517246413.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Male students domiciled in Rajasthan (यह योजना केवल छात्र लड़कों के लिए है per SJE prerequisites) belonging to eligible categories enrolled as regular college students in rented accommodation with Jan Aadhaar, domicile, caste, and regular study certificates.",
+    "exceptions": [
+      "Female students are excluded by this SJE circular prerequisite; requires Rajasthan domicile and regular study proof."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Jan Aadhaar",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Domicile Certificate",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Caste Certificate",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "College Bonafide Certificate",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Monthly DBT hostel/rent voucher assistance for eligible male students studying away from home.",
+    "application_process": "Update income/caste/domicile on Jan Aadhaar and apply via SSO Rajasthan / e-Mitra portal.",
+    "evidence": [
+      {
+        "url": "https://sje.rajasthan.gov.in/siteadmin/Uploads/202402191517246413.pdf",
+        "title": "Ambedkar DBT Voucher Scheme (Rajasthan)",
+        "authority": "Social Justice and Empowerment Department, Rajasthan",
+        "reference": "RJ-SJE-20240219",
+        "section": "Prerequisites",
+        "page": 1,
+        "quote": "अम्बेडकर डीबीटी वाउचर योजना में आवेदन के लिए पूवाावश्यकता जनाधार संख्या (आय लववरण जनाधार पर अपडेट लकया जाना चालिए) • अलधवास प्रमाणपत्र • जालत प्रमाण पत्र • लनयलमत अध्ययन का प्रमाण पत्र • लकरायानामा • अंलतम उत्तीणा कक्षा की अंकतालिका (यि योजना के वि छात्र िड़को",
+        "page_hash": "972726afee374fe5cdf12024946da5e8c949e674e6b2df027e0153b2824277b5",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "rj_amb_state",
+          "rj_amb_gender",
+          "rj_amb_occ"
+        ],
+        "documents": [
+          "Jan Aadhaar",
+          "Domicile Certificate",
+          "Caste Certificate",
+          "College Bonafide Certificate"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "769ca9fe7a3cd01ece0f6c50b9d550401701469c",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://sje.rajasthan.gov.in/siteadmin/Uploads/202402191517246413.pdf",
+      "original_eligibility_text": "Male students domiciled in Rajasthan (यह योजना केवल छात्र लड़कों के लिए है per SJE prerequisites) belonging to eligible categories enrolled as regular college students in rented accommodation with Jan Aadhaar, domicile, caste, and regular study certificates.",
+      "original_documents_text": "Jan Aadhaar, Domicile Certificate, Caste Certificate, College Bonafide Certificate",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "rj_amb_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Resident of Rajasthan",
+            "allowed_values": [
+              "Rajasthan"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "rj_amb_gender",
+            "condition_type": "gender",
+            "field_name": "gender",
+            "description": "Male students only per official prerequisites",
+            "allowed_values": [
+              "Male"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "rj_amb_occ",
+            "condition_type": "occupation",
+            "field_name": "occupation",
+            "description": "Regular Student",
+            "allowed_values": [
+              "Student"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Jan Aadhaar",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Domicile Certificate",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Caste Certificate",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "College Bonafide Certificate",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Rajasthan",
+          "gender": "Male",
+          "occupation": "Student"
+        },
+        "expected_status": "eligible",
+        "note": "Rajasthan male student eligible"
+      },
+      {
+        "profile": {
+          "state": "Rajasthan",
+          "gender": "Female",
+          "occupation": "Student"
+        },
+        "expected_status": "ineligible",
+        "note": "Female excluded per SJE circular"
+      },
+      {
+        "profile": {
+          "state": "Madhya Pradesh",
+          "gender": "Male",
+          "occupation": "Student"
+        },
+        "expected_status": "ineligible",
+        "note": "Out-of-state excluded"
+      }
+    ]
+  },
+  {
+    "scheme_key": "6285e8cc1940c32b798b9bd27e26957fbc0d1a0a",
+    "title": "Mukhyamantri Anuprati Coaching Scheme (Rajasthan)",
+    "state": "Rajasthan",
+    "level": "State",
+    "categories": [
+      "Education & Learning",
+      "Skills & Employment"
+    ],
+    "rule_version": 1,
+    "approval_status": "pending_review",
+    "review_status": "pending_human_review",
+    "source_url": "https://sje.rajasthan.gov.in/siteadmin/Uploads/202402191514560241.pdf",
+    "applicable_dates": {
+      "source_checked_at": "2026-12-18",
+      "valid_until": "2026-12-31",
+      "application_status": "open"
+    },
+    "eligibility": "Students domiciled in Rajasthan whose annual family income does not exceed Rs 8,00,000 (आय 8 लाख मापदंड) with Jan Aadhaar, SSO ID, and qualifying Class 10/12/Graduation marksheets.",
+    "exceptions": [
+      "Annual family income above Rs 8,00,000 or non-Rajasthan domicile is excluded."
+    ],
+    "required_documents": [
+      {
+        "doc_name": "Jan Aadhaar",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Domicile Certificate",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Caste Certificate",
+        "mandatory_at_application": true
+      },
+      {
+        "doc_name": "Class 10th or 12th Marksheet",
+        "mandatory_at_application": true
+      }
+    ],
+    "benefits": "Free competitive exam coaching sponsorship and merit-based financial assistance.",
+    "application_process": "Update Domicile & Caste certificates on Jan Aadhaar, log in via Rajasthan SSO ID, and apply on SJMS portal.",
+    "evidence": [
+      {
+        "url": "https://sje.rajasthan.gov.in/siteadmin/Uploads/202402191514560241.pdf",
+        "title": "Mukhyamantri Anuprati Coaching Scheme (Rajasthan)",
+        "authority": "Social Justice and Empowerment Department, Rajasthan",
+        "reference": "RJ-ANUPRATI-2024",
+        "section": "Prerequisites & Income Ceiling",
+        "page": 1,
+        "quote": "आय 8 लाख मापदंड • स्नािि िी नडग्री • 10वीं िा सनटिनििे ट • 12वीं िा सनटिनििे ट • RSCIT प्रमाणपत्र िं प्यूटर सनटिनििे ट_नडप्लोमा (सनटिनििे ट चयननि पाठ्यक्रमों पर ननर्िर िरिा िै) uksV%& • vH;FkÊ vkosnu ls iwoZ vius lHkh nLrkost tukèkkj@Ã&okYV@fMthy‚dj esa v|ru d",
+        "page_hash": "3260b1c66abd9876088fa6292b9849d9c67b74a74ad9a3aa40c4cb47201c6b8e",
+        "valid_until": "2026-12-31",
+        "rule_ids": [
+          "rj_anu_state",
+          "rj_anu_occ",
+          "rj_anu_inc"
+        ],
+        "documents": [
+          "Jan Aadhaar",
+          "Domicile Certificate",
+          "Caste Certificate",
+          "Class 10th or 12th Marksheet"
+        ]
+      }
+    ],
+    "structured_rules": {
+      "scheme_key": "6285e8cc1940c32b798b9bd27e26957fbc0d1a0a",
+      "rule_version": 1,
+      "approval_status": "pending_review",
+      "is_active": true,
+      "application_status": "open",
+      "official_expiry_date": null,
+      "source_url": "https://sje.rajasthan.gov.in/siteadmin/Uploads/202402191514560241.pdf",
+      "original_eligibility_text": "Students domiciled in Rajasthan whose annual family income does not exceed Rs 8,00,000 (आय 8 लाख मापदंड) with Jan Aadhaar, SSO ID, and qualifying Class 10/12/Graduation marksheets.",
+      "original_documents_text": "Jan Aadhaar, Domicile Certificate, Caste Certificate, Class 10th or 12th Marksheet",
+      "root_group": {
+        "operator": "AND",
+        "conditions": [
+          {
+            "rule_id": "rj_anu_state",
+            "condition_type": "state",
+            "field_name": "state",
+            "description": "Resident of Rajasthan",
+            "allowed_values": [
+              "Rajasthan"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "rj_anu_occ",
+            "condition_type": "occupation",
+            "field_name": "occupation",
+            "description": "Must be a Student",
+            "allowed_values": [
+              "Student"
+            ],
+            "is_mandatory": true,
+            "is_clear": true
+          },
+          {
+            "rule_id": "rj_anu_inc",
+            "condition_type": "income",
+            "field_name": "annual_income",
+            "description": "Annual family income up to Rs 8,00,000",
+            "max_value": 800000.0,
+            "is_mandatory": true,
+            "is_clear": true
+          }
+        ],
+        "subgroups": []
+      },
+      "required_documents": [
+        {
+          "doc_name": "Jan Aadhaar",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Domicile Certificate",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Caste Certificate",
+          "mandatory_at_application": true
+        },
+        {
+          "doc_name": "Class 10th or 12th Marksheet",
+          "mandatory_at_application": true
+        }
+      ]
+    },
+    "boundary_tests": [
+      {
+        "profile": {
+          "state": "Rajasthan",
+          "occupation": "Student",
+          "annual_income": 800000
+        },
+        "expected_status": "eligible",
+        "note": "At exact 8 Lakh boundary eligible"
+      },
+      {
+        "profile": {
+          "state": "Rajasthan",
+          "occupation": "Student",
+          "annual_income": 800001
+        },
+        "expected_status": "ineligible",
+        "note": "Above 8 Lakh excluded"
+      },
+      {
+        "profile": {
+          "state": "Rajasthan",
+          "occupation": "Student",
+          "annual_income": "₹1,00,000 - ₹2,50,000"
+        },
+        "expected_status": "needs_more_information",
+        "note": "Income range never guessed as exact number"
+      }
+    ]
+  }
+]
