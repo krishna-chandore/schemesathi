@@ -31,7 +31,7 @@ except ImportError:  # python-dotenv is optional
 from pymongo import ASCENDING, MongoClient, UpdateOne
 from pymongo.errors import BulkWriteError, PyMongoError
 
-from eligibility_engine import StructuredRuleExtractor, ApprovalStatus
+from eligibility.eligibility_engine import StructuredRuleExtractor, ApprovalStatus
 
 try:
     import redis
@@ -1050,7 +1050,7 @@ class SchemeUpdater:
         task_stats = {"processed": 0, "succeeded": 0, "failed": 0}
         delivery_retry_stats = {"retried": 0, "delivered": 0, "failed": 0}
         try:
-            from eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue, NotificationDispatcher
+            from eligibility.eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue, NotificationDispatcher
             db_handle = self.collection.database
             notif_col = db_handle[env_str("NOTIFICATIONS_COLLECTION", "notifications")]
             disp = dispatcher or NotificationDispatcher(notifications_col=notif_col)
@@ -1604,7 +1604,7 @@ def main() -> int:
         elif use_pipeline:
             # Rapidly drain queued profile recomputes & notification delivery retries between full cycles
             try:
-                from eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue, NotificationDispatcher
+                from eligibility.eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue, NotificationDispatcher
                 client = MongoClient(UpdaterConfig.from_env().mongo_uri, serverSelectionTimeoutMS=5000)
                 try:
                     db_h = client[UpdaterConfig.from_env().mongo_db]

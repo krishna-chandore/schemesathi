@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-import eligibility_engine as ee
+from eligibility import eligibility_engine as ee
 import evidence
 from test_field_aware_verification import attempt, col  # noqa: F401  (fixtures/helpers)
 

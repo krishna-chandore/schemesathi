@@ -8,7 +8,7 @@ from pymongo.errors import ServerSelectionTimeoutError
 import evidence
 import main
 from auth_security import ClerkUser, require_reviewer
-from eligibility_engine import CitizenProfile, ConditionGroup, Criterion, EligibilityEngine, StructuredSchemeRules
+from eligibility.eligibility_engine import CitizenProfile, ConditionGroup, Criterion, EligibilityEngine, StructuredSchemeRules
 
 client = TestClient(main.app)
 
@@ -314,7 +314,7 @@ def test_recommendation_followups_are_versioned_and_clearable(candidate):
 
 
 def test_nearest_birthday_upper_age(monkeypatch):
-    import eligibility_engine
+    from eligibility import eligibility_engine
 
     class FixedDate(date):
         @classmethod

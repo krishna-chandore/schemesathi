@@ -23,7 +23,7 @@ import re
 import sys
 
 import auto_publisher
-import eligibility_engine as ee
+from eligibility import eligibility_engine as ee
 import evidence
 import source_requirements as sr
 

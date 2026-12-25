@@ -3,7 +3,7 @@ Unit tests verifying the SchemeSathi Eligibility Rules Engine.
 """
 
 from datetime import date, timedelta
-from eligibility_engine import (
+from eligibility.eligibility_engine import (
     ApprovalStatus,
     ApplicationStatus,
     CitizenProfile,

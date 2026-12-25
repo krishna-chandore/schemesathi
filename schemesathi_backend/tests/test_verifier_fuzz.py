@@ -2,7 +2,7 @@
 import random
 
 import evidence
-from eligibility_engine import ConditionGroup, Criterion, StructuredSchemeRules
+from eligibility.eligibility_engine import ConditionGroup, Criterion, StructuredSchemeRules
 
 # (phrase, bound-kwargs) per field; {v} is the number
 AGE = [("at least {v} years of age", dict(min_value=1)), ("{v} years of age or above", dict(min_value=1)),

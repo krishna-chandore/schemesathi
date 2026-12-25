@@ -8,10 +8,10 @@ from uuid import uuid4
 
 import pytest
 
-import eligibility_engine as ee
+from eligibility import eligibility_engine as ee
 import evidence
 import source_requirements as sr
-from eligibility_engine import ConditionGroup, Criterion, StructuredSchemeRules
+from eligibility.eligibility_engine import ConditionGroup, Criterion, StructuredSchemeRules
 
 
 def crit(rid, kind, field, desc="rule", **kw):

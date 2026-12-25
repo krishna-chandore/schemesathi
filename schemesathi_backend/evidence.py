@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 import categories as cat
 import indian_states as ist
 import source_requirements as sr
-from eligibility_engine import ApprovalStatus, EligibilityEngine, EvaluationStatus
+from eligibility.eligibility_engine import ApprovalStatus, EligibilityEngine, EvaluationStatus
 
 
 class Passage(BaseModel):

@@ -12,7 +12,7 @@ from database import client, db
 from listing_verifier import PENDING
 from official_sources import public_url
 from evidence import Passage, collect, guidance, answer, verified, official, criteria
-from auth_security import require_owner, require_reviewer
+from auth_security import get_optional_clerk_user, require_owner, require_reviewer
 from typing import Any, Dict, List, Optional
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Depends, Request
@@ -22,7 +22,7 @@ from pymongo import UpdateOne
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from form import FormData, collection as form_collection, save_form
-from eligibility_engine import (
+from eligibility.eligibility_engine import (
     ApprovalStatus,
     ApplicationStatus,
     CitizenProfile,
@@ -50,7 +50,7 @@ tasks_collection = db["background_tasks"]
 
 
 def _get_matcher():
-    from eligibility_matcher import BackgroundEligibilityMatcher
+    from eligibility.eligibility_matcher import BackgroundEligibilityMatcher
     import user_profile_service as ups
     return BackgroundEligibilityMatcher(
         schemes_col=schemes_collection,
@@ -62,7 +62,7 @@ def _get_matcher():
 
 def _enqueue_and_schedule_recompute(clerk_user_id: str, background_tasks: Optional[BackgroundTasks] = None) -> None:
     try:
-        from eligibility_matcher import BackgroundTaskQueue
+        from eligibility.eligibility_matcher import BackgroundTaskQueue
         queue = BackgroundTaskQueue(tasks_collection)
         queue.enqueue_user_recompute(clerk_user_id)
         if background_tasks is not None:
@@ -97,6 +97,7 @@ def _client_ip(request: Request) -> str:
 async def limit_expensive_requests(request: Request, call_next):
     path = request.url.path
     if request.method == "POST" and (path.endswith("/ask") or path.endswith("/review")
+                                     or path == "/assistant/chat"
                                      or path in ("/eligibility/recommendations", "/documents/preview", "/submit")):
         limit = int(os.getenv("GUIDANCE_REQUESTS_PER_MINUTE", "30"))
         client_ip = _client_ip(request)
@@ -1108,18 +1109,99 @@ def details(scheme_key: str):
 
 
 class Question(BaseModel):
-    question: str = Field(min_length=2, max_length=300)
+    question: str = Field(min_length=2, max_length=500)
+    history: Optional[list[dict[str, Any]]] = None
+    language: Optional[str] = None
+
+
+class AssistantChatRequest(BaseModel):
+    message: str = Field(min_length=2, max_length=1000)
+    history: Optional[list[dict[str, Any]]] = None
+    language: Optional[str] = None
+    state: Optional[str] = None
 
 
 @app.post("/schemes/{scheme_key}/ask")
 def ask(scheme_key: str, body: Question):
+    from rag import answer_with_gemini
+
     doc = lookup(scheme_key)
     rules = _get_scheme_rules_from_doc(doc)
-    return answer(
+    citations = verified(doc, rules)
+    data = doc.get("data") if isinstance(doc.get("data"), dict) else {}
+    summary = str(data.get("description") or "").strip()[:500] or None
+
+    return answer_with_gemini(
         body.question,
-        verified(doc, rules),
+        citations,
+        scheme_name=doc.get("name"),
         scheme_key=scheme_key,
         rule_version=rules.rule_version,
+        scheme_summary=summary,
+        history=body.history,
+        language=body.language,
+        fallback_fn=lambda: answer(
+            body.question,
+            citations,
+            scheme_key=scheme_key,
+            rule_version=rules.rule_version,
+        ),
+    )
+
+
+def _safe_profile_context_for_ai(clerk_user_id: Optional[str]) -> Optional[dict[str, Any]]:
+    """Build an anonymized eligibility summary with NO personal identifiers (no name, email, phone, Aadhaar, PAN, etc.)."""
+    if not clerk_user_id:
+        return None
+    try:
+        saved = UserProfileService.get_profile(clerk_user_id=clerk_user_id)
+        if not saved:
+            return None
+        profile = UserProfileService.to_engine_profile(saved)
+        allowed: dict[str, Any] = {
+            "age": getattr(profile, "age", None),
+            "gender": getattr(profile, "gender", None),
+            "state": getattr(profile, "state", None),
+            "occupation": getattr(profile, "occupation", None),
+            "category": getattr(profile, "category", None),
+            "annual_income": getattr(profile, "annual_income", None),
+            "marital_status": getattr(profile, "marital_status", None),
+            "education_level": getattr(profile, "education_level", None),
+            "is_bpl": getattr(profile, "is_bpl", None),
+            "is_student": getattr(profile, "is_student", None),
+            "is_farmer": getattr(profile, "is_farmer", None),
+            "is_disabled": getattr(profile, "is_disabled", None),
+        }
+        cleaned = {k: v for k, v in allowed.items() if v not in (None, "", [], {})}
+        return cleaned or None
+    except Exception:
+        return None
+
+
+@app.post("/assistant/chat")
+def assistant_chat(
+    body: AssistantChatRequest,
+    user: Optional[ClerkUser] = Depends(get_optional_clerk_user),
+):
+    """General conversational SchemeSathi assistant grounded in published catalogue schemes."""
+    from rag import chat_with_gemini, retrieve_relevant_schemes
+
+    safe_profile = _safe_profile_context_for_ai(user.clerk_user_id if user else None)
+    effective_state = body.state or (safe_profile.get("state") if safe_profile else None)
+    top_schemes = retrieve_relevant_schemes(
+        body.message,
+        schemes_collection,
+        public_filter(),
+        state=effective_state,
+        limit=8,
+    )
+
+    return chat_with_gemini(
+        body.message,
+        top_schemes,
+        profile_context=safe_profile,
+        history=body.history,
+        language=body.language,
     )
 
 

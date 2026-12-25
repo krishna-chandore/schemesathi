@@ -2054,9 +2054,10 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
         if (!s.isOfficialListing && !_recommendedSchemes.any((r) => r.id == s.id)) s,
     ];
     final questionCtrl = TextEditingController();
-    SchemeItem? selectedScheme = candidates.isNotEmpty ? candidates.first : null;
+    final scrollCtrl = ScrollController();
+    SchemeItem? selectedScheme;
     bool asking = false;
-    Map<String, dynamic> reply = {};
+    final List<Map<String, String>> messages = [];
 
     showModalBottomSheet<void>(
       context: context,
@@ -2064,37 +2065,64 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (context, setModalState) {
+          void scrollToBottom() {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (scrollCtrl.hasClients) {
+                scrollCtrl.animateTo(
+                  scrollCtrl.position.maxScrollExtent,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                );
+              }
+            });
+          }
+
           Future<void> submitQuestion([String? override]) async {
             final q = (override ?? questionCtrl.text).trim();
-            if (override != null) questionCtrl.text = q;
-            if (selectedScheme == null || asking) return;
+            if (asking) return;
             if (q.length < 2) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Enter at least 2 characters to ask.')),
               );
               return;
             }
+            final historyPayload = messages
+                .map((m) => {'role': m['role'] ?? 'user', 'content': m['content'] ?? ''})
+                .toList();
+            questionCtrl.clear();
             setModalState(() {
               asking = true;
-              reply = {};
+              messages.add({'role': 'user', 'content': q});
             });
+            scrollToBottom();
             try {
-              final res = await FormService.request(
-                '/schemes/${Uri.encodeComponent(selectedScheme!.id)}/ask',
-                post: {'question': q},
-              );
+              final res = selectedScheme != null
+                  ? await FormService.request(
+                      '/schemes/${Uri.encodeComponent(selectedScheme!.id)}/ask',
+                      post: {'question': q, 'history': historyPayload},
+                    )
+                  : await FormService.request(
+                      '/assistant/chat',
+                      post: {'message': q, 'history': historyPayload},
+                    );
               if (context.mounted) {
-                setModalState(() => reply = res);
+                final ans = res['answer']?.toString() ?? 'Reviewed evidence unavailable';
+                setModalState(() {
+                  messages.add({'role': 'assistant', 'content': ans});
+                });
+                scrollToBottom();
               }
             } catch (e) {
               if (context.mounted) {
                 setModalState(() {
-                  reply = {
-                    'answer': e.toString().contains('429')
+                  messages.add({
+                    'role': 'assistant',
+                    'content': e.toString().contains('429')
                         ? 'Too many questions right now. Please wait a moment and retry.'
                         : 'Reviewed AI guidance is temporarily unavailable for this scheme.',
-                  };
+                  });
                 });
+                scrollToBottom();
               }
             } finally {
               if (context.mounted) {
@@ -2200,98 +2228,172 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                             ),
                           ),
                         ] else ...[
-                          DropdownButtonFormField<SchemeItem>(
-                            initialValue: selectedScheme,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: 'Select reviewed scheme',
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        DropdownButtonFormField<SchemeItem?>(
+                          initialValue: selectedScheme,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: 'Scope (optional)',
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                          items: [
+                            const DropdownMenuItem<SchemeItem?>(
+                              value: null,
+                              child: Text('All schemes (General Chat)', overflow: TextOverflow.ellipsis),
                             ),
-                            items: candidates
-                                .take(15)
-                                .map(
-                                  (s) => DropdownMenuItem<SchemeItem>(
-                                    value: s,
-                                    child: Text(s.title, overflow: TextOverflow.ellipsis),
+                            ...candidates.take(15).map(
+                              (s) => DropdownMenuItem<SchemeItem?>(
+                                value: s,
+                                child: Text(s.title, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                          ],
+                          onChanged: (val) => setModalState(() {
+                            selectedScheme = val;
+                            messages.clear();
+                          }),
+                        ),
+                          const SizedBox(height: 10),
+                          if (messages.isEmpty) ...[
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                'Who is eligible?',
+                                'What documents are needed?',
+                                'What is the benefit amount?',
+                              ]
+                                  .map(
+                                    (prompt) => ActionChip(
+                                      label: Text(prompt, style: const TextStyle(fontSize: 11.5)),
+                                      onPressed: asking ? null : () => submitQuestion(prompt),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 160, maxHeight: 320),
+                            child: messages.isEmpty
+                                ? Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF8FAFC),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    ),
+                                    child: const Center(
+                                      child: Text(
+                                        'Start a conversation with Sathi AI about this scheme.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(fontSize: 12.5, color: _muted),
+                                      ),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    controller: scrollCtrl,
+                                    shrinkWrap: true,
+                                    itemCount: messages.length,
+                                    itemBuilder: (_, index) {
+                                      final msg = messages[index];
+                                      final isUser = msg['role'] == 'user';
+                                      return Align(
+                                        alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                                        child: Container(
+                                          margin: const EdgeInsets.symmetric(vertical: 4),
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          constraints: const BoxConstraints(maxWidth: 420),
+                                          decoration: BoxDecoration(
+                                            color: isUser ? const Color(0xFF3525CD) : const Color(0xFFF2F3FF),
+                                            borderRadius: BorderRadius.only(
+                                              topLeft: const Radius.circular(16),
+                                              topRight: const Radius.circular(16),
+                                              bottomLeft: Radius.circular(isUser ? 16 : 4),
+                                              bottomRight: Radius.circular(isUser ? 4 : 16),
+                                            ),
+                                            border: isUser ? null : Border.all(color: const Color(0xFFD6E3FF)),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SelectableText(
+                                                msg['content'] ?? '',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: isUser ? Colors.white : _dark,
+                                                  height: 1.4,
+                                                ),
+                                              ),
+                                              if (!isUser)
+                                                ...RegExp(r'https?://[^\s)\]>]+')
+                                                    .allMatches(msg['content'] ?? '')
+                                                    .map((m) => m.group(0)!.replaceAll(RegExp(r'[.,;:]+$'), ''))
+                                                    .toSet()
+                                                    .take(4)
+                                                    .map(
+                                                      (rawUrl) => Padding(
+                                                        padding: const EdgeInsets.only(top: 6),
+                                                        child: InkWell(
+                                                          onTap: () async {
+                                                            final uri = Uri.tryParse(rawUrl);
+                                                            if (uri != null) {
+                                                              await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                                            }
+                                                          },
+                                                          child: Row(
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: [
+                                                              const Icon(Icons.open_in_new_rounded, size: 14, color: Color(0xFF3525CD)),
+                                                              const SizedBox(width: 4),
+                                                              Flexible(
+                                                                child: Text(
+                                                                  rawUrl,
+                                                                  maxLines: 1,
+                                                                  overflow: TextOverflow.ellipsis,
+                                                                  style: const TextStyle(
+                                                                    fontSize: 12,
+                                                                    color: Color(0xFF3525CD),
+                                                                    fontWeight: FontWeight.w600,
+                                                                    decoration: TextDecoration.underline,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
-                                )
-                                .toList(),
-                            onChanged: (val) => setModalState(() {
-                              selectedScheme = val;
-                              reply = {};
-                            }),
                           ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              'Who is eligible?',
-                              'What documents are needed?',
-                              'What is the benefit amount?',
-                            ]
-                                .map(
-                                  (prompt) => ActionChip(
-                                    label: Text(prompt, style: const TextStyle(fontSize: 11.5)),
-                                    onPressed: asking ? null : () => submitQuestion(prompt),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                          const SizedBox(height: 12),
+                          if (asking) ...[
+                            const SizedBox(height: 6),
+                            const LinearProgressIndicator(),
+                          ],
+                          const SizedBox(height: 10),
                           TextField(
                             controller: questionCtrl,
-                            maxLength: 300,
+                            maxLength: 500,
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => submitQuestion(),
                             decoration: InputDecoration(
-                              hintText: 'Ask a question about this scheme...',
-                              helperText: 'Do not include personal information.',
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                              hintText: 'Type a message...',
+                              counterText: '',
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                               suffixIcon: IconButton(
                                 icon: const Icon(Icons.send_rounded, color: Color(0xFF3525CD)),
                                 onPressed: asking ? null : () => submitQuestion(),
                               ),
                             ),
                           ),
-                          if (asking) ...[
-                            const SizedBox(height: 8),
-                            const LinearProgressIndicator(),
-                          ],
-                          if (reply.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF2F3FF),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: const Color(0xFFD6E3FF)),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (reply['highlight'] != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 4),
-                                      child: Text(
-                                        'Local model excerpt · ${reply["highlight"]}',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF3525CD),
-                                        ),
-                                      ),
-                                    ),
-                                  SelectableText(
-                                    reply['answer']?.toString() ?? 'Reviewed evidence unavailable',
-                                    style: const TextStyle(fontSize: 13, color: _dark, height: 1.45),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 12),
                           Align(
                             alignment: Alignment.centerRight,

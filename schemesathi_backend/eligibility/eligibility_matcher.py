@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 from pymongo import ASCENDING, ReturnDocument, UpdateOne
 from pymongo.errors import DuplicateKeyError
 
-import eligibility_engine as ee
+from . import eligibility_engine as ee
 import evidence
 from user_profile_service import UserProfileService
 

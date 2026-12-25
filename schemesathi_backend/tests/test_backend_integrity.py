@@ -10,7 +10,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-import eligibility_engine as ee
+from eligibility import eligibility_engine as ee
 import evidence
 import form as form_mod
 import main
@@ -1050,7 +1050,7 @@ def test_machine_auto_publish_background_matching_and_dedup_notifications(monkey
     import scheme_updater_worker as suw
     import auth_security
     from auto_publisher import AutoRulePublisher
-    from eligibility_matcher import BackgroundEligibilityMatcher, NotificationDispatcher
+    from eligibility.eligibility_matcher import BackgroundEligibilityMatcher, NotificationDispatcher
 
     col = db["test_autopub_" + uuid4().hex[:8]]
     prof_col = db["test_aprof_" + uuid4().hex[:8]]
@@ -1253,7 +1253,7 @@ def test_ai_extractor_strict_llm_income_year_date_doc_digits_and_partial_flag():
 def test_fair_autopublish_queue_505_users_task_queue_webhook_retries_and_worker_health(monkeypatch):
     from database import db
     from auto_publisher import AutoRulePublisher
-    from eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue, NotificationDispatcher
+    from eligibility.eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue, NotificationDispatcher
     import scheme_updater_worker as suw
 
     col = db["test_fair_s_" + uuid4().hex[:8]]
@@ -1443,7 +1443,7 @@ def test_autopublish_compound_pagination_no_skip_and_exact_education_omitted_che
 
 def test_atomic_task_claim_concurrent_workers_and_stale_profile_overwrite_guard():
     from database import db
-    from eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue
+    from eligibility.eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue
 
     col = db["test_conc_s_" + uuid4().hex[:8]]
     prof_col = db["test_conc_p_" + uuid4().hex[:8]]
@@ -1508,7 +1508,7 @@ def test_atomic_task_claim_concurrent_workers_and_stale_profile_overwrite_guard(
 def test_minor_worker_pipeline_and_directory_fixes():
     from auto_publisher import AutoRulePublisher
     from database import db
-    from eligibility_matcher import BackgroundEligibilityMatcher
+    from eligibility.eligibility_matcher import BackgroundEligibilityMatcher
     from evidence import detect_omitted_conditions
     from scheme_updater_worker import SchemeUpdater, UpdaterConfig
 
@@ -1573,7 +1573,7 @@ def test_minor_worker_pipeline_and_directory_fixes():
 
 def test_task_lease_ownership_and_stale_notification_suppression():
     from database import db
-    from eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue
+    from eligibility.eligibility_matcher import BackgroundEligibilityMatcher, BackgroundTaskQueue
 
     col = db["test_own_s_" + uuid4().hex[:8]]
     prof_col = db["test_own_p_" + uuid4().hex[:8]]

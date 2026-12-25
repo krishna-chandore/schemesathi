@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from pydantic import BaseModel, Field, field_validator
 from pymongo import ASCENDING, ReturnDocument
 
-from eligibility_engine import CitizenProfile
+from eligibility.eligibility_engine import CitizenProfile
 
 # --------------------------------------------------------------------------- #
 # Mongo Connection Setup

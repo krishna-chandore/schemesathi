@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-import eligibility_engine as ee
+from eligibility import eligibility_engine as ee
 import evidence
 import source_requirements as sr
 from official_sources import candidate_links, public_url

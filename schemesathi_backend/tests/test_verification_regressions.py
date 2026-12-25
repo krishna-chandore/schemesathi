@@ -2,7 +2,7 @@
 import pytest
 
 import evidence
-from eligibility_engine import ConditionGroup, Criterion, StructuredSchemeRules
+from eligibility.eligibility_engine import ConditionGroup, Criterion, StructuredSchemeRules
 
 
 def crit(rule_id, kind, field, desc, **kw):

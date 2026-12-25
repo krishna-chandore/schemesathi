@@ -622,6 +622,7 @@ class _GuideState extends State<Guide> {
       }
       return;
     }
+    _questionController.clear();
     setState(() {
       asking = true;
       reply = {};
@@ -1592,8 +1593,8 @@ class _GuideState extends State<Guide> {
               children: [
                 TextField(
                   controller: _questionController,
-                  maxLength: 300,
-                  textInputAction: TextInputAction.search,
+                  maxLength: 500,
+                  textInputAction: TextInputAction.send,
                   onSubmitted: ask,
                   style: const TextStyle(fontSize: 13.5, color: _ink),
                   decoration: InputDecoration(
@@ -1643,6 +1644,12 @@ class _GuideState extends State<Guide> {
                       height: 1.45,
                     ),
                   ),
+                  ...RegExp(r'https?://[^\s)\]>]+')
+                      .allMatches(reply['answer']?.toString() ?? '')
+                      .map((m) => m.group(0)!.replaceAll(RegExp(r'[.,;:]+$'), ''))
+                      .toSet()
+                      .take(4)
+                      .map((rawUrl) => link('Open official link', rawUrl)),
                   if (reply['citation'] != null)
                     link(reply['citation']['section'], reply['citation']['url']),
                 ],

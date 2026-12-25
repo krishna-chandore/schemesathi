@@ -20,11 +20,11 @@ import pytest
 import audit_published_rules as audit
 import auto_publisher
 import categories as cat
-import eligibility_engine as ee
+from eligibility import eligibility_engine as ee
 import evidence
 import indian_states as ist
 import source_requirements as sr
-from eligibility_engine import ApprovalStatus, CitizenProfile, ConditionGroup, Criterion, EligibilityEngine, EvaluationStatus, RuleOperator, StructuredSchemeRules
+from eligibility.eligibility_engine import ApprovalStatus, CitizenProfile, ConditionGroup, Criterion, EligibilityEngine, EvaluationStatus, RuleOperator, StructuredSchemeRules
 
 URL = "https://schemes.mp.gov.in/fixture"
 ENGINE = EligibilityEngine()
