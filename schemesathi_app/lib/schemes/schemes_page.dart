@@ -235,7 +235,11 @@ class _SchemesContentViewState extends State<SchemesContentView> {
         );
         if (!mounted || requestId != _activeSearchRequestId) return;
         setState(() {
-          _allSchemes = results['eligible'] ?? [];
+          final seen = <String>{};
+          _allSchemes = [
+            ...(results['eligible'] ?? const <SchemeItem>[]),
+            ...(results['needs_more_info'] ?? const <SchemeItem>[]),
+          ].where((s) => seen.add(s.id)).toList();
           _totalCount = _filteredSchemes.length;
           _isLoading = false;
           _failed = results.isEmpty;
