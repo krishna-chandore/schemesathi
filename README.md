@@ -1,6 +1,10 @@
 # SchemeSathi — Civic AI Platform
 
-SchemeSathi helps citizens explore Indian welfare schemes and document services. It compares optional answers with published rules, explains missing information, and links to official sources. Authorities decide applications. The app does not issue or verify documents or submit government applications.
+SchemeSathi helps citizens explore Indian welfare schemes and document services. It compares optional answers with published rules, explains missing information, answers questions with a grounded Gemini RAG assistant, and links to official sources. Authorities decide applications. The app does not issue or verify documents or submit government applications.
+
+- **Download Android APK:** [Latest GitHub Release](https://github.com/krishna-chandore/schemesathi/releases/latest)
+- **Live Backend API:** [https://schemesathi-api-nala.onrender.com](https://schemesathi-api-nala.onrender.com) ([API Docs](https://schemesathi-api-nala.onrender.com/docs) · [Health Check](https://schemesathi-api-nala.onrender.com/health/database))
+- **Tech Stack:** Flutter · FastAPI · Docker · MongoDB Atlas · Gemini API (`gemini-3.5-flash-lite`) · Clerk Auth · Render
 
 See the [implementation report](IMPLEMENTATION_REPORT.md) for the audit, validation results, release dependencies and limits.
 
@@ -18,13 +22,20 @@ schemesathi/
 │   ├── .env.example             # Flutter environment template
 │   └── pubspec.yaml
 │
-├── schemesathi_backend/         # FastAPI Backend & Scraping Microservice
-│   ├── main.py                  # API endpoints (schemes, eligibility, profiles)
+├── schemesathi_backend/         # FastAPI Backend & Scraping Microservice (Dockerized)
+│   ├── main.py                  # API endpoints (schemes, eligibility, profiles, assistant)
+│   ├── rag/                     # Gemini RAG assistant & scheme retrieval layer
+│   │   ├── gemini_assistant.py  # Gemini REST client, grounded prompts, caching & fallback
+│   │   └── retriever.py         # Scheme retrieval (drop-in slot for HF + Pinecone)
+│   ├── eligibility/             # Rule-based eligibility matching
+│   │   ├── eligibility_engine.py
+│   │   └── eligibility_matcher.py
+│   ├── tests/                   # Pytest suites (conftest.py & test_*.py)
 │   ├── scraper.py               # MyScheme scraper with parallel prefetch & rich text parser
 │   ├── scheme_updater_worker.py # Background cron daemon for scheme updates
-│   ├── eligibility_engine.py    # Rule-based eligibility matching
 │   ├── user_profile_service.py  # User profile CRUD & MongoDB persistence
 │   ├── auth_security.py         # Clerk JWT validation & user token verification
+│   ├── Dockerfile               # Container config for Render/cloud deployment
 │   ├── requirements.txt         # Python dependencies
 │   └── .env.example             # Backend environment template
 │
