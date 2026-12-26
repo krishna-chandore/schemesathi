@@ -38,6 +38,12 @@ jobs:
           DB_NAME: ${{ secrets.DB_NAME || 'SchemeSathi' }}
           SCHEMES_COLLECTION: ${{ secrets.SCHEMES_COLLECTION || 'schemes' }}
           MYSCHEME_API_KEY: ${{ secrets.MYSCHEME_API_KEY }}
+          BASE_URL: https://www.myscheme.gov.in
+          API_URL: https://api.myscheme.gov.in/search/v6/schemes
+          DETAIL_API_URL: https://api.myscheme.gov.in/schemes/v6/public/schemes
+          DOCUMENTS_API_URL: https://api.myscheme.gov.in/schemes/v6/public/schemes/{id}/documents
+          DATASET_JSON: https://raw.githubusercontent.com/Aryan-Pardeshi/gov-myscheme-dataset/main/gov_myscheme_data.json
+          DATASET_CSV: https://raw.githubusercontent.com/Aryan-Pardeshi/gov-myscheme-dataset/main/gov_myscheme_data.csv
           ENABLE_AUTONOMOUS_PIPELINE: "true"
           ENABLE_AUTO_PUBLISH: "true"
           ENABLE_BACKGROUND_MATCHING: "true"
