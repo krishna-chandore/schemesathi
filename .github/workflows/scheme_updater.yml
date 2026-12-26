@@ -31,7 +31,7 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r requirements.txt
 
-      - name: Run scheme updater pipeline
+      - name: Run cloud scheme updater (zero local hardware)
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
           MONGO_DB: ${{ secrets.MONGO_DB || 'SchemeSathi' }}
@@ -49,4 +49,12 @@ jobs:
           ENABLE_BACKGROUND_MATCHING: "true"
           ENABLE_DIRECTORY_VERIFY: "true"
           ENABLE_EVIDENCE_RECHECK: "true"
-        run: python scheme_updater_worker.py --once --pipeline
+        run: |
+          if [ -n "$MYSCHEME_API_KEY" ]; then
+            echo "MYSCHEME_API_KEY configured — running full scraper + pipeline."
+            python scheme_updater_worker.py --once --pipeline
+          else
+            echo "No MYSCHEME_API_KEY — running cloud evidence recheck & directory verification."
+            python evidence.py
+            python verify_catalogue.py --publish
+          fi
