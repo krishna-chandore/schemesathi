@@ -1,0 +1,46 @@
+name: SchemeSathi Daily Scheme Updater
+
+on:
+  schedule:
+    # Runs daily at 02:30 UTC (08:00 IST)
+    - cron: "30 2 * * *"
+  workflow_dispatch: # Allows manual trigger from the GitHub Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  update-schemes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: schemesathi_backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+          cache-dependency-path: schemesathi_backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run scheme updater pipeline
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          MONGO_DB: ${{ secrets.MONGO_DB || 'SchemeSathi' }}
+          DB_NAME: ${{ secrets.DB_NAME || 'SchemeSathi' }}
+          SCHEMES_COLLECTION: ${{ secrets.SCHEMES_COLLECTION || 'schemes' }}
+          MYSCHEME_API_KEY: ${{ secrets.MYSCHEME_API_KEY }}
+          ENABLE_AUTONOMOUS_PIPELINE: "true"
+          ENABLE_AUTO_PUBLISH: "true"
+          ENABLE_BACKGROUND_MATCHING: "true"
+          ENABLE_DIRECTORY_VERIFY: "true"
+          ENABLE_EVIDENCE_RECHECK: "true"
+        run: python scheme_updater_worker.py --once --pipeline
