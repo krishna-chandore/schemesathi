@@ -55,6 +55,7 @@ class Guide extends StatefulWidget {
   final String section;
   final String? schemeKey;
   final bool asSheet;
+  final bool embedded;
   final ScrollController? sheetController;
 
   const Guide({
@@ -62,6 +63,7 @@ class Guide extends StatefulWidget {
     required this.section,
     this.schemeKey,
     this.asSheet = false,
+    this.embedded = false,
     this.sheetController,
   });
 
@@ -2494,6 +2496,15 @@ class _GuideState extends State<Guide> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: _buildBody(),
+        ),
+      );
+    }
+
     if (widget.asSheet) {
       return Column(
         children: [

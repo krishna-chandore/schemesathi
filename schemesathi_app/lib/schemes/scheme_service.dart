@@ -249,4 +249,64 @@ class SchemeService {
     }
     return null;
   }
+
+  /// In-memory translation cache: language -> (original -> translated).
+  final Map<String, Map<String, String>> _translationCache = {};
+
+  /// Returns a cached translation if already fetched, otherwise returns [text].
+  String getCachedTranslation(String text, String targetLanguage) {
+    if (targetLanguage.isEmpty || targetLanguage == 'English') return text;
+    return _translationCache[targetLanguage]?[text] ?? text;
+  }
+
+  /// Translates a batch of scheme strings using `POST /translate` (Gemini-backed with caching).
+  Future<Map<String, String>> translateTexts(
+    List<String> texts,
+    String targetLanguage,
+  ) async {
+    if (targetLanguage.isEmpty || targetLanguage == 'English') {
+      return {for (final t in texts) t: t};
+    }
+    final langCache = _translationCache.putIfAbsent(targetLanguage, () => {});
+    final missing = texts
+        .where((t) => t.trim().isNotEmpty && !langCache.containsKey(t))
+        .toSet()
+        .toList();
+
+    if (missing.isEmpty) {
+      return {for (final t in texts) t: langCache[t] ?? t};
+    }
+
+    try {
+      final uri = Uri.parse('$baseUrl/translate');
+      final response = await http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'texts': missing.take(120).toList(),
+              'target_language': targetLanguage,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        final translations = decoded is Map<String, dynamic>
+            ? decoded['translations']
+            : null;
+        if (translations is Map) {
+          translations.forEach((k, v) {
+            if (k is String && v is String && v.trim().isNotEmpty) {
+              langCache[k] = v.trim();
+            }
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('SchemeService.translateTexts failed: $e');
+    }
+
+    return {for (final t in texts) t: langCache[t] ?? t};
+  }
 }

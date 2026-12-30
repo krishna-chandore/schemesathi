@@ -1399,3 +1399,21 @@ def preview(profile: CitizenProfile):
     """Unsaved form answers never enter a shared index or collection."""
     return {"documents": sorted({item["name"] for _, _, result in relevant(profile)
                                  for item in result["checklist"]})}
+
+
+class TranslateRequest(BaseModel):
+    texts: list[str]
+    target_language: str
+
+
+@app.post("/translate")
+def translate_batch(req: TranslateRequest):
+    """Translate a batch of scheme strings into the requested language using Gemini with caching."""
+    from rag.gemini_assistant import translate_texts
+
+    clean_texts = [str(t) for t in (req.texts or [])[:120] if isinstance(t, str)]
+    translations = translate_texts(clean_texts, req.target_language)
+    return {
+        "target_language": req.target_language,
+        "translations": translations,
+    }

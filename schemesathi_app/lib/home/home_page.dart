@@ -1,3 +1,4 @@
+import 'dart:ui';
 import '../schemes/guidance.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,6 +12,9 @@ import '../profile/profile_page.dart';
 import '../schemes/scheme_model.dart';
 import '../schemes/scheme_service.dart';
 import '../schemes/schemes_page.dart';
+import '../schemes/scheme_category_theme.dart';
+import '../widgets/curved_glass_nav_bar.dart';
+import '../widgets/category_illustrative_icons.dart';
 import 'categories_directory_page.dart';
 
 // ---------------------------------------------------------------------------
@@ -427,16 +431,6 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                           email: auth.userEmail,
                           clerkUserId: auth.clerkUserId,
                         );
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('✓ Language set to $l'),
-                              backgroundColor: _emerald,
-                              behavior: SnackBarBehavior.floating,
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
-                        }
                       },
                     );
                   },
@@ -478,6 +472,12 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
         initialState: _userState,
         initialFilterIndex: _schemesInitialFilterIndex,
         initialSearchQuery: _schemesInitialSearchQuery,
+      );
+    } else if (_selectedTab == 2) {
+      bodyContent = const Guide(
+        key: ValueKey('embedded_documents_tab'),
+        section: 'documents',
+        embedded: true,
       );
     } else if (_selectedTab == 3) {
       bodyContent = _buildNotificationsTabView();
@@ -524,22 +524,105 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: _bg,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: Column(
-              children: [
-                _buildTopBar(),
-                Expanded(child: bodyContent),
-              ],
+    return PopScope(
+      canPop: _selectedTab == 0,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _selectedTab != 0) {
+          setState(() {
+            if (_selectedTab == 1) {
+              _selectedCategoryFilter = null;
+              _schemesInitialFilterIndex = null;
+              _schemesInitialSearchQuery = null;
+              _topSearchController.clear();
+            }
+            _selectedTab = 0;
+          });
+        }
+      },
+      child: Scaffold(
+      extendBody: true,
+      backgroundColor: const Color(0xFFF6FBF9),
+      body: Stack(
+        children: [
+          // Soft ambient pastel glassmorphism backdrop matching reference UI
+          Positioned.fill(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFFFDFBF7),
+                    Color(0xFFF2FAF6),
+                    Color(0xFFEEF6FD),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
+          // Warm peach/gold glow top-right
+          Positioned(
+            top: -80,
+            right: -60,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFFDE68A).withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          // Soft mint/green glow middle-left
+          Positioned(
+            top: 240,
+            left: -90,
+            child: Container(
+              width: 300,
+              height: 300,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFA7F3D0).withValues(alpha: 0.42),
+              ),
+            ),
+          ),
+          // Soft sky blue glow bottom-right
+          Positioned(
+            bottom: 80,
+            right: -80,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFFBAE6FD).withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: Column(
+                  children: [
+                    _buildTopBar(),
+                    Expanded(child: bodyContent),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: _buildBottomNav(),
+      ),
     );
   }
 
@@ -547,7 +630,7 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   Widget _buildTopBar() {
     final name = _profileFullName ?? widget.userName ?? 'Citizen';
     return Container(
-      color: _bg,
+      color: Colors.transparent,
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
       child: Column(
         children: [
@@ -617,9 +700,9 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                 child: Container(
                   width: 40, height: 40,
                   decoration: BoxDecoration(
-                    color: Colors.white, shape: BoxShape.circle,
-                    border: Border.all(color: _border),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 6)],
+                    color: Colors.white.withValues(alpha: 0.72), shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.2),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10, offset: const Offset(0, 3))],
                   ),
                   child: Stack(
                     children: [
@@ -647,14 +730,18 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
           if (_selectedTab == 0) ...[
             const SizedBox(height: 12),
 
-            // Search bar
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8)],
-            ),
+            // Search bar (frosted glass)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.2),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 12, offset: const Offset(0, 4))],
+                ),
             child: Row(
               children: [
                 const Padding(
@@ -706,6 +793,8 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
               ],
             ),
           ),
+            ),
+          ),
           const SizedBox(height: 10),
 
           // Language chips
@@ -736,23 +825,12 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
                 final selected = lang == _selectedLanguage;
                 return GestureDetector(
                   onTap: () async {
-                    final messenger = ScaffoldMessenger.of(context);
                     final auth = ClerkAuthService.instance;
                     await AppPreferences.instance.setLanguage(
                       lang,
                       email: auth.userEmail,
                       clerkUserId: auth.clerkUserId,
                     );
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(
-                          content: Text('✓ Language switched to $lang'),
-                          backgroundColor: _dark,
-                          behavior: SnackBarBehavior.floating,
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
-                    }
                   },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -1362,64 +1440,65 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
   }
 
   Widget _buildCategoryCard(_CategoryItem c) {
+    final isAgri = c.categoryQuery.toLowerCase().contains('agri') ||
+        c.label.toLowerCase().contains('agri');
     return GestureDetector(
       onTap: () => _openCategory(c.categoryQuery),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _border),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 6)],
+          color: isAgri
+              ? const Color(0xFFDFFBE9).withValues(alpha: 0.78)
+              : Colors.white.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isAgri
+                ? const Color(0xFF4ADE80).withValues(alpha: 0.75)
+                : Colors.white.withValues(alpha: 0.92),
+            width: isAgri ? 1.4 : 1.1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: isAgri
+                  ? const Color(0xFF16A34A).withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    c.bgColor,
-                    Color.lerp(c.bgColor, Colors.white, 0.35) ?? c.bgColor,
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: c.iconColor.withValues(alpha: 0.18)),
-                boxShadow: [
-                  BoxShadow(
-                    color: c.iconColor.withValues(alpha: 0.12),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+                color: c.bgColor.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(15),
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned(
-                    right: 5,
-                    top: 5,
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.65),
-                      ),
-                    ),
-                  ),
-                  Icon(c.icon, color: c.iconColor, size: 23),
-                ],
+              child: Center(
+                child: CategoryIllustrativeIcon(
+                  categoryQuery: '${c.categoryQuery} ${c.label}',
+                  fallbackIcon: c.icon,
+                  fallbackColor: c.iconColor,
+                  size: 40,
+                ),
               ),
             ),
             const SizedBox(height: 6),
-            Text(c.label, maxLines:2, overflow:TextOverflow.ellipsis,
+            Text(
+              c.label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: _dark, height: 1.3, fontFamily: 'Plus Jakarta Sans'),
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: isAgri ? const Color(0xFF14532D) : _dark,
+                height: 1.25,
+                fontFamily: 'Plus Jakarta Sans',
+              ),
             ),
           ],
         ),
@@ -3101,114 +3180,34 @@ class _SchemeSathiHomePageState extends State<SchemeSathiHomePage> {
     );
   }
 
-  // ── Bottom Nav ────────────────────────────────────────────────────────────
+  // ── Bottom Nav (Animated Curved Glassmorphism Bar) ─────────────────────────
   Widget _buildBottomNav() {
     final docTabLabel = AppPreferences.instance.currentLanguage == 'English'
         ? 'Documents'
         : label('documents');
-    final tabs = [
-      _NavTab(label('home'), Icons.home_rounded),
-      _NavTab(label('schemes'), Icons.grid_view_rounded),
-      _NavTab(docTabLabel, Icons.description_outlined),
-      _NavTab(label('alerts'), Icons.notifications_outlined, badge: _unreadNotificationsCount > 0 ? '$_unreadNotificationsCount' : null),
-      _NavTab(label('profile'), Icons.person_outline_rounded),
+    final activeTheme = SchemeCategoryTheme.fromCategory(_selectedCategoryFilter);
+    final accentColor = activeTheme.isGlassEnabled ? activeTheme.primary : _emerald;
+    final items = [
+      CurvedGlassNavItem(label: label('home'), icon: Icons.home_rounded),
+      CurvedGlassNavItem(label: label('schemes'), icon: Icons.grid_view_rounded),
+      CurvedGlassNavItem(label: docTabLabel, icon: Icons.description_outlined),
+      CurvedGlassNavItem(
+        label: label('alerts'),
+        icon: Icons.notifications_outlined,
+        badge: _unreadNotificationsCount > 0 ? '$_unreadNotificationsCount' : null,
+      ),
+      CurvedGlassNavItem(label: label('profile'), icon: Icons.person_outline_rounded),
     ];
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: const Color(0xFFE2E8F0).withValues(alpha: 0.8))),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 16, offset: const Offset(0, -4))],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1.0,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: List.generate(tabs.length, (i) {
-                  final active = i == _selectedTab;
-                  return Expanded(
-                    child: Semantics(
-                      button: true,
-                      label: tabs[i].label,
-                      child: GestureDetector(
-                        onTap: () {
-                          if (i == 2) {
-                            _guide('documents');
-                            return;
-                          }
-                          if (i == 0) _loadPersonalizedEligibility();
-                          if (i == 3) _loadNotifications();
-                          setState(() => _selectedTab = i);
-                        },
-                        behavior: HitTestBehavior.opaque,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Stack(
-                                children: [
-                                  Icon(
-                                    tabs[i].icon,
-                                    size: 22,
-                                    color: active ? _emerald : const Color(0xFF94A3B8),
-                                  ),
-                                  if (tabs[i].badge != null)
-                                    Positioned(
-                                      top: -2,
-                                      right: -4,
-                                      child: Container(
-                                        width: 15,
-                                        height: 15,
-                                        decoration: const BoxDecoration(
-                                          color: Colors.red,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Center(
-                                          child: Text(
-                                            tabs[i].badge!,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 8,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  tabs[i].label,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-                                    color: active ? _emerald : const Color(0xFF94A3B8),
-                                    fontFamily: 'Plus Jakarta Sans',
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return CurvedGlassNavBar(
+      items: items,
+      currentIndex: _selectedTab,
+      accentColor: accentColor,
+      inactiveColor: const Color(0xFF94A3B8),
+      onTap: (i) {
+        if (i == 0) _loadPersonalizedEligibility();
+        if (i == 3) _loadNotifications();
+        setState(() => _selectedTab = i);
+      },
     );
   }
 }
@@ -3723,13 +3722,6 @@ class _QuickAction {
   _QuickAction(this.label, this.icon, this.iconBg, this.iconColor);
 }
 
-class _NavTab {
-  final String label;
-  final IconData icon;
-  final String? badge;
-  _NavTab(this.label, this.icon, {this.badge});
-}
-
 // ── Parliament Painter (decorative vector) ────────────────────────────────────
 class _ParliamentPainter extends CustomPainter {
   @override
@@ -3761,29 +3753,42 @@ class _ParliamentPainter extends CustomPainter {
     canvas.drawPath(domePath, paint);
 
     // Flag mast
+    final mastX = size.width / 2;
+    final flagTop = size.height * 0.03;
+    final flagWidth = 18.0;
+    final bandHeight = 4.0;
+    final flagHeight = bandHeight * 3;
     final mastPaint = Paint()
       ..color = const Color(0xFF475569)
       ..strokeWidth = 1.5
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(size.width / 2, size.height * 0.22), Offset(size.width / 2, size.height * 0.04), mastPaint);
+    canvas.drawLine(Offset(mastX, size.height * 0.24), Offset(mastX, flagTop - 1), mastPaint);
 
-    // Saffron flag
+    // Indian Tricolor Flag (Saffron, White with Ashoka Chakra, Green)
     paint.color = const Color(0xFFFF9933);
-    canvas.drawPath(Path()
-      ..moveTo(size.width / 2, size.height * 0.04)
-      ..lineTo(size.width / 2 + 14, size.height * 0.06)
-      ..lineTo(size.width / 2 + 14, size.height * 0.1)
-      ..lineTo(size.width / 2, size.height * 0.12)
-      ..close(), paint);
+    canvas.drawRect(Rect.fromLTWH(mastX, flagTop, flagWidth, bandHeight), paint);
 
-    // Green flag
+    paint.color = Colors.white;
+    canvas.drawRect(Rect.fromLTWH(mastX, flagTop + bandHeight, flagWidth, bandHeight), paint);
+
     paint.color = const Color(0xFF138808);
-    canvas.drawPath(Path()
-      ..moveTo(size.width / 2, size.height * 0.10)
-      ..lineTo(size.width / 2 + 14, size.height * 0.10)
-      ..lineTo(size.width / 2 + 14, size.height * 0.15)
-      ..lineTo(size.width / 2, size.height * 0.15)
-      ..close(), paint);
+    canvas.drawRect(Rect.fromLTWH(mastX, flagTop + bandHeight * 2, flagWidth, bandHeight), paint);
+
+    // Subtle border around flag so the white band is clearly visible
+    final flagBorder = Paint()
+      ..color = const Color(0xFF94A3B8)
+      ..strokeWidth = 0.6
+      ..style = PaintingStyle.stroke;
+    canvas.drawRect(Rect.fromLTWH(mastX, flagTop, flagWidth, flagHeight), flagBorder);
+
+    // Ashoka Chakra (navy blue wheel centered on the white band)
+    final chakraCenter = Offset(mastX + flagWidth / 2, flagTop + bandHeight * 1.5);
+    final chakraPaint = Paint()
+      ..color = const Color(0xFF000080)
+      ..strokeWidth = 0.8
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(chakraCenter, bandHeight * 0.42, chakraPaint);
+    canvas.drawCircle(chakraCenter, 0.5, Paint()..color = const Color(0xFF000080));
   }
 
   @override

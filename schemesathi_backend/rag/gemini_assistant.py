@@ -294,3 +294,75 @@ def chat_with_gemini(
         "error": err,
         "schemes": referenced[:5],
     }
+
+
+def translate_texts(
+    texts: list[str],
+    target_language: str,
+) -> dict[str, str]:
+    """Translate a batch of strings to target_language using Gemini with caching.
+
+    Returns a dict mapping each original string to its translated version.
+    Falls back cleanly to the original English string on any failure.
+    """
+    lang = (target_language or "").strip()
+    if not lang or lang.lower() in ("english", "en"):
+        return {t: t for t in texts}
+
+    # Deduplicate while preserving order
+    unique = [t for t in dict.fromkeys(texts) if t and t.strip()]
+    result: dict[str, str] = {t: t for t in texts}
+    if not unique or not is_gemini_enabled():
+        return result
+
+    missing: list[str] = []
+    for t in unique:
+        key = _build_cache_key("translate", lang.lower(), t)
+        cached = _get_cached(key)
+        if cached and isinstance(cached.get("text"), str):
+            result[t] = cached["text"]
+        else:
+            missing.append(t)
+
+    if not missing:
+        return result
+
+    # Translate in chunks of 30 to keep responses compact and reliable
+    for start in range(0, len(missing), 30):
+        chunk = missing[start : start + 30]
+        payload = {str(i): text for i, text in enumerate(chunk)}
+        system_prompt = (
+            f"You are a precise translator for an Indian government schemes app. "
+            f"Translate every string value in the provided JSON object into {lang}. "
+            f"Keep proper nouns/abbreviations (like PM-KISAN, NPS, MUDRA, GST, SC/ST/OBC) accurate. "
+            f"Return ONLY a valid JSON object with the exact same numeric keys and translated string values. "
+            f"Do not add markdown code fences or commentary."
+        )
+        raw, err = _call_gemini(
+            system_prompt,
+            json.dumps(payload, ensure_ascii=False),
+            timeout=30.0,
+        )
+        if not raw or err:
+            continue
+
+        cleaned = raw.strip()
+        if cleaned.startswith("```"):
+            lines = cleaned.splitlines()
+            if len(lines) >= 2:
+                cleaned = "\n".join(lines[1:-1] if lines[-1].strip().startswith("```") else lines[1:]).strip()
+        try:
+            parsed = json.loads(cleaned)
+        except Exception:
+            continue
+
+        if isinstance(parsed, dict):
+            for i, original in enumerate(chunk):
+                translated = parsed.get(str(i))
+                if isinstance(translated, str) and translated.strip():
+                    val = translated.strip()
+                    result[original] = val
+                    key = _build_cache_key("translate", lang.lower(), original)
+                    _set_cached(key, {"text": val})
+
+    return result

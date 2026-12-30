@@ -1,8 +1,11 @@
+import 'dart:ui';
 import 'guidance.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../citizen_form/app_preferences.dart';
 import '../citizen_form/app_strings.dart';
+import 'scheme_category_theme.dart';
 import 'scheme_model.dart';
 import 'scheme_service.dart';
 
@@ -101,6 +104,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
   @override
   void initState() {
     super.initState();
+    AppPreferences.instance.addListener(_onLanguagePrefsChanged);
     _selectedState = widget.initialState ?? 'All States';
     // Ensure _selectedState is always in _availableStates to avoid DropdownButton assertion error
     if (_selectedState != 'All States' && !_availableStates.contains(_selectedState)) {
@@ -244,6 +248,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
           _isLoading = false;
           _failed = results.isEmpty;
         });
+        _translateVisibleSchemes();
         return;
       }
 
@@ -315,8 +320,40 @@ class _SchemesContentViewState extends State<SchemesContentView> {
     }
   }
 
+  bool _translatingSchemes = false;
+
+  void _onLanguagePrefsChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _translateVisibleSchemes();
+  }
+
+  Future<void> _translateVisibleSchemes() async {
+    final lang = AppPreferences.instance.currentLanguage;
+    if (lang.isEmpty || lang == 'English' || _translatingSchemes) return;
+    final schemes = _filteredSchemes.take(30).toList();
+    if (schemes.isEmpty) return;
+
+    final texts = <String>[];
+    for (final s in schemes) {
+      if (s.title.trim().isNotEmpty) texts.add(s.title);
+      if (s.summary.trim().isNotEmpty) texts.add(s.summary);
+      final cat = _formatCategoryLabel(s.category);
+      if (cat.trim().isNotEmpty) texts.add(cat);
+    }
+
+    _translatingSchemes = true;
+    try {
+      await SchemeService.instance.translateTexts(texts, lang);
+      if (mounted) setState(() {});
+    } finally {
+      _translatingSchemes = false;
+    }
+  }
+
   @override
   void dispose() {
+    AppPreferences.instance.removeListener(_onLanguagePrefsChanged);
     _searchDebounceTimer?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -1455,7 +1492,8 @@ class _SchemesContentViewState extends State<SchemesContentView> {
       ),
     );
 
-    return Padding(
+    final theme = SchemeCategoryTheme.fromCategory(_selectedCategory);
+    final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: Center(
         child: ConstrainedBox(
@@ -1467,7 +1505,7 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                 SliverList.separated(
                   itemCount: schemes.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (_, index) => _buildSchemeCard(schemes[index]),
+                  itemBuilder: (_, index) => _buildSchemeCard(schemes[index], theme),
                 ),
               footer,
             ],
@@ -1475,24 +1513,75 @@ class _SchemesContentViewState extends State<SchemesContentView> {
         ),
       ),
     );
+
+    if (!theme.isGlassEnabled) return content;
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [theme.bgTop, theme.bgBottom, Colors.white],
+        ),
+      ),
+      child: Stack(
+        children: [
+          // Soft ambient green orbs for glassmorphism depth
+          Positioned(
+            top: -60,
+            right: -50,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.orbOne,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 120,
+            left: -70,
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.orbTwo,
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          content,
+        ],
+      ),
+    );
   }
 
-  Widget _buildSchemeCard(SchemeItem scheme) {
-    return GestureDetector(
-      onTap: () => _showSchemeDetails(scheme),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
+  Widget _buildSchemeCard(SchemeItem scheme, [SchemeCategoryTheme theme = SchemeCategoryTheme.defaultTheme]) {
+    final card = Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.isGlassEnabled ? theme.glassTint : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: theme.isGlassEnabled
+            ? Border.all(color: theme.borderTint, width: 1.2)
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: theme.isGlassEnabled
+                ? theme.primary.withValues(alpha: 0.10)
+                : Colors.black.withValues(alpha: 0.04),
+            blurRadius: theme.isGlassEnabled ? 16 : 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -1572,7 +1661,10 @@ class _SchemesContentViewState extends State<SchemesContentView> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          _formatCategoryLabel(scheme.category),
+                          SchemeService.instance.getCachedTranslation(
+                            _formatCategoryLabel(scheme.category),
+                            AppPreferences.instance.currentLanguage,
+                          ),
                           style: const TextStyle(
                             fontFamily: 'Plus Jakarta Sans',
                             fontSize: 11,
@@ -1587,7 +1679,10 @@ class _SchemesContentViewState extends State<SchemesContentView> {
 
                   // Title
                   Text(
-                    scheme.title,
+                    SchemeService.instance.getCachedTranslation(
+                      scheme.title,
+                      AppPreferences.instance.currentLanguage,
+                    ),
                     style: const TextStyle(
                       fontFamily: 'Plus Jakarta Sans',
                       fontSize: 14.5,
@@ -1602,7 +1697,10 @@ class _SchemesContentViewState extends State<SchemesContentView> {
 
                   // Description
                   Text(
-                    scheme.summary,
+                    SchemeService.instance.getCachedTranslation(
+                      scheme.summary,
+                      AppPreferences.instance.currentLanguage,
+                    ),
                     style: const TextStyle(
                       fontFamily: 'Plus Jakarta Sans',
                       fontSize: 12,
@@ -1632,7 +1730,19 @@ class _SchemesContentViewState extends State<SchemesContentView> {
             ),
           ],
         ),
-      ),
+      );
+
+    return GestureDetector(
+      onTap: () => _showSchemeDetails(scheme),
+      child: theme.isGlassEnabled
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                child: card,
+              ),
+            )
+          : card,
     );
   }
 }

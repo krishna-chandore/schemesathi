@@ -306,17 +306,6 @@ class _ProfileContentViewState extends State<ProfileContentView> {
                         if (widget.onLanguageChanged != null) {
                           widget.onLanguageChanged!(l);
                         }
-
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('✓ Language updated to $l'),
-                              backgroundColor: ProfileDesignTokens.primary,
-                              behavior: SnackBarBehavior.floating,
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
                       },
                     );
                   },
